@@ -2,7 +2,7 @@
 All notable changes are listed here, newest first. Versions follow semantic versioning;
 dates are YYYY-MM-DD. The layout follows the common "Keep a Changelog" convention.
 
-## [Unreleased]
+## [0.1.2] - 2026-12-01
 ### Changed
 - A price row that a later row for the same provider and model has replaced by the date in use
   no longer raises a stale warning. In `reprice`, the row that prices the `--on` date still
