@@ -30,6 +30,7 @@ from aicost.core import (
     PriceWarning,
     load_price_table,
     parse_price_table,
+    rows_not_replaced,
     safe_text,
     stale_warnings,
     tier_warnings,
@@ -117,10 +118,20 @@ def _relevant_rows(rows: tuple[PriceRow, ...], records: tuple[UsageRecord, ...])
 # ---------------------------------------------------------------- shared sections
 
 
-def _print_warnings(rows: tuple[PriceRow, ...], records: tuple[UsageRecord, ...], today: datetime.date) -> None:
-    """Stale-data and tier C warnings for every price row that touches a model in the export."""
+def _print_warnings(
+    rows: tuple[PriceRow, ...],
+    records: tuple[UsageRecord, ...],
+    today: datetime.date,
+    priced_on: datetime.date | None = None,
+) -> None:
+    """Stale-data and tier C warnings for the price rows that touch a model in the export.
+
+    A row replaced by `today` raises no stale warning unless it is in force on `priced_on`,
+    the second date a command prices on. Tier C warnings cover every such row.
+    """
     relevant = _relevant_rows(rows, records)
-    warnings: list[PriceWarning] = stale_warnings(relevant, today) + tier_warnings(relevant)
+    current = rows_not_replaced(relevant, today, priced_on)
+    warnings: list[PriceWarning] = stale_warnings(current, today) + tier_warnings(relevant)
     warnings.sort(key=lambda w: (w.provider, w.model, w.effective_from, w.kind))
     print()
     print("WARNINGS")
@@ -305,7 +316,7 @@ def cmd_reprice(args: argparse.Namespace, rows: tuple[PriceRow, ...], records: t
     print(f"REPRICE: {safe_text(args.usage)}")
     print(f"Prices: {safe_text(args.prices_name)}")
     print(f"Same usage priced in force on {args.today} (now) and on {args.on} (then)")
-    _print_warnings(rows, records, args.today)
+    _print_warnings(rows, records, args.today, priced_on=args.on)
     print()
     print("COST BY MODEL, with bands")
     for key in sorted(set(now_totals) | set(then_totals)):
