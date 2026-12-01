@@ -12,17 +12,16 @@ from importlib.resources import files
 from pathlib import Path
 
 from aicost.bandcost import price_request
-from aicost.core import load_price_table, stale_warnings, tier_warnings
+from aicost.core import load_price_table, rows_not_replaced, stale_warnings, tier_warnings
 
 SEED = Path(__file__).resolve().parents[1] / "src" / "aicost" / "data" / "prices.toml"
 # The day the seed rows were last re-read at their providers' own pages (data refresh,
 # 2026-12-01). Update this when the seed prices are re-checked.
 CHECKED = datetime.date(2026, 12, 1)
 # The closed gpt-5.6-sol promotional row: its rates left OpenAI's pages, so it keeps the day
-# they were last read and a shelf life long enough that it raises no stale warning.
+# they were last read. The 2026-12-01 row replaces it.
 CLOSED_ROW = ("openai", "gpt-5.6-sol", datetime.date(2026, 10, 31))
 CLOSED_ROW_LAST_READ = datetime.date(2026, 11, 16)
-CLOSED_ROW_SHELF_LIFE = 3650
 
 
 def is_closed(row):
@@ -46,7 +45,10 @@ class SeedData(unittest.TestCase):
                 self.assertGreater(row.shelf_life_days, 0)
 
     def test_nothing_is_stale_on_the_day_it_was_checked(self):
-        self.assertEqual(stale_warnings(load_price_table(SEED, CHECKED), CHECKED), [])
+        """Replaced rows are left out, as the commands leave them out: a provider may no longer
+        show a replaced rate, so such a row cannot always be re-read."""
+        rows = rows_not_replaced(load_price_table(SEED, CHECKED), CHECKED)
+        self.assertEqual(stale_warnings(rows, CHECKED), [])
 
     def test_every_banded_row_records_how_the_band_applies(self):
         for row in load_price_table(SEED):
@@ -172,21 +174,56 @@ class SeedData(unittest.TestCase):
         self.assertEqual(price_request(new, 272_000, 1_000).total, Decimal("1.39"))
         self.assertEqual(price_request(new, 272_001, 1_000).total, Decimal("2.76501"))
 
-    def test_the_closed_promo_row_raises_no_stale_warning(self):
-        old = self._sol_rows()[0]
+    def test_the_replaced_promo_row_is_left_out_of_the_stale_check(self):
+        old, new = self._sol_rows()
         for day in (CHECKED, datetime.date(2027, 1, 4)):
             with self.subTest(day=day):
-                self.assertEqual(stale_warnings((old,), day), [])
+                self.assertEqual(rows_not_replaced((old, new), day), (new,))
+
+    def test_the_promo_row_still_goes_stale_when_it_prices_an_earlier_date(self):
+        """reprice --on a date before 2026-12-01 prices with the closed row. It was last read on
+        2026-11-16, so with 30 days of shelf life the warning starts on 2026-12-17."""
+        rows = tuple(self._sol_rows())
+        last_promo_day = datetime.date(2026, 11, 30)
+        for today, expected in ((datetime.date(2026, 12, 16), []), (datetime.date(2026, 12, 17), [rows[0]])):
+            with self.subTest(today=today):
+                kept = rows_not_replaced(rows, today, priced_on=last_promo_day)
+                self.assertEqual(
+                    [w.effective_from for w in stale_warnings(kept, today)],
+                    [row.effective_from for row in expected],
+                )
+
+    def test_the_rows_replaced_by_2027_01_04(self):
+        """Five Google rows and the closed gpt-5.6-sol row have a later row in force by then."""
+        rows = load_price_table(SEED)
+        kept = rows_not_replaced(rows, datetime.date(2027, 1, 4))
+        replaced = sorted((r.provider, r.model, r.effective_from) for r in rows if r not in kept)
+        self.assertEqual(
+            replaced,
+            [
+                ("google", "gemini-2.5-pro", datetime.date(2026, 10, 31)),
+                ("google", "gemini-2.5-pro", datetime.date(2026, 12, 1)),
+                ("google", "gemini-3.6-flash", datetime.date(2026, 10, 31)),
+                ("google", "gemini-3.8-flash", datetime.date(2026, 10, 31)),
+                ("google", "gemini-4-argon", datetime.date(2026, 10, 31)),
+                CLOSED_ROW,
+            ],
+        )
 
     def test_the_new_gpt_5_6_sol_row_goes_stale_after_30_days(self):
         new = self._sol_rows()[1]
         self.assertEqual(stale_warnings((new,), datetime.date(2026, 12, 31)), [])
         self.assertEqual(len(stale_warnings((new,), datetime.date(2027, 1, 1))), 1)
 
-    def test_every_other_row_keeps_the_30_day_shelf_life(self):
+    def test_every_row_has_the_30_day_shelf_life(self):
         for row in load_price_table(SEED):
             with self.subTest(row=(row.provider, row.model, row.effective_from)):
-                self.assertEqual(row.shelf_life_days, CLOSED_ROW_SHELF_LIFE if is_closed(row) else 30)
+                self.assertEqual(row.shelf_life_days, 30)
+
+    def test_the_closed_promo_row_note_says_why_it_is_quiet(self):
+        old = self._sol_rows()[0]
+        self.assertIn("The row effective 2026-12-01 replaces this one", old.notes)
+        self.assertNotIn("3650", old.notes)
 
     def test_openai_rows_follow_the_pages_272k_whole_request_rule(self):
         models = (

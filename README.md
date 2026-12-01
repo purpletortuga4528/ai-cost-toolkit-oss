@@ -8,7 +8,7 @@ A command-line tool that reads your own API usage export and shows what share of
 - `aicost report USAGE`: spend by band, the share of spend above each threshold, and the gap between banded cost and headline-rate cost (every request priced at its lower band's rates).
 - `aicost schedule USAGE`: every scheduled price change in the table that touches a model in your usage, with its date and the before and after rates.
 - `aicost reprice USAGE --on DATE`: what the same usage costs under the prices in force on a future date, such as the first day of next year.
-- Warns when a price row is older than its shelf life, or when a row is tier C.
+- Warns when a price row is older than its shelf life and no later row has replaced it, or when a row is tier C.
 - Lists every request it could not price (no matching row, a model name found under more than one provider, or a price not yet in force) instead of dropping it, grouped by provider, model, and reason, with a count and the first line number.
 
 Options shared by all three commands:
@@ -49,7 +49,7 @@ What would show its output wrong:
 - A provider invoice for a period of usage that is entirely on models in the table, with no cache, batch, or regional pricing, that differs from the report's cost with bands by more than rounding.
 - A request exactly at a threshold that the provider bills in the other band from the one the row's boundary rule gives.
 - A banded row where the provider charges the higher rate only on the tokens beyond the threshold, but the row says `whole_request` (or the reverse). The Claude Haiku 5.5 row's `whole_request` setting rests on Anthropic's pricing page, which lists rates "for prompts up to 100,000 tokens" and "for prompts over 100,000 tokens" and says a request over the threshold "pays higher prices". The page does not use the words "whole request"; the row reads that sentence as pricing both the input and the output of such a request at the higher rates. The two Gemini Pro rows rest on the Vertex AI page, as described above. The OpenAI rows rest on each model page's "for the full request" (GPT-5.5 and GPT-5.4: "for the full session").
-- A provider page whose current price differs from the row. Prices change, and a row older than its shelf life triggers a warning, but a change inside the shelf life will not.
+- A provider page whose current price differs from the row. Prices change, and a row older than its shelf life triggers a warning unless it has been replaced, but a change inside the shelf life will not.
 
 ## Prior art
 Eight existing tools were checked on 2026-10-31 from their own pages or package metadata. This reads page summaries, not source code, so a page that is silent on a feature does not prove the feature is missing.
@@ -88,7 +88,7 @@ Price table format: `schema_version = 1`, then one `[[price]]` table per row. A 
 | `input_per_mtok`, `output_per_mtok` | Required, US dollars per million tokens, not negative and at most 1,000,000. The rates at or below the threshold, or the only band. |
 | `threshold_tokens`, `boundary`, `applies_to`, `input_per_mtok_above`, `output_per_mtok_above` | All present (two bands) or all absent (one band). `boundary` is `at_or_below` or `under`; `applies_to` is `whole_request` or `marginal`. The count compared with the threshold is the request's input tokens. |
 | `source_url`, `as_of`, `tier` | Required. `as_of` is the date you read the source and may not be in the future. `tier` is `A`, `B`, or `C`; `C` produces a warning. |
-| `shelf_life_days` | Optional, 30 by default. A row is stale when today minus `as_of` is greater than this. |
+| `shelf_life_days` | Optional, 30 by default. A row is stale when today minus `as_of` is greater than this. A stale row raises no warning once a later row for the same provider and model has taken effect, except in `reprice` when it prices the `--on` date. |
 | `notes` | Optional text. |
 
 For a checkout you plan to edit, install with `python -m pip install -e .` instead.
@@ -99,7 +99,7 @@ Run the tests, from the repository root, with: `python -m unittest discover -s t
 This app makes no network calls. It reads the usage file and the price table, and it writes to standard output and standard error. No telemetry. Your usage file stays on your machine.
 
 ## Data and sources
-Every row below was read from the provider's own pricing page on its as-of date (the whole-request rule for the two Gemini Pro rows and the OpenAI long-context rule come from other provider pages, named under "Sources"), as US dollars per million tokens, Standard (not batch or flex) paid-tier text prices. All rows were re-read on 2026-12-01 except the closed `gpt-5.6-sol` row effective 2026-10-31, last read on 2026-11-16. All rows are tier A (verified against the primary source) except the two Gemini Pro rows effective 2026-10-31, which are tier B because their whole-request rule comes from Google's Vertex AI page, and the 2027-01-01 `gemini-2.5-pro` row, which is tier B because its rate is inferred. Every row has a shelf life of 30 days except the closed `gpt-5.6-sol` row (3650 days, because the pages no longer show its price), so the tool warns about a row read on 2026-12-01 from 2027-01-01 until it is re-checked. Tier B raises no warning of its own; only tier C does. The pages state when a current price ends or changes, not when it began, so each current row uses the date it was first checked as its effective-from date. Seed prices are refreshed about every four weeks on a best-effort basis; the tool warns when a row is older than its shelf life.
+Every row below was read from the provider's own pricing page on its as-of date (the whole-request rule for the two Gemini Pro rows and the OpenAI long-context rule come from other provider pages, named under "Sources"), as US dollars per million tokens, Standard (not batch or flex) paid-tier text prices. All rows were re-read on 2026-12-01 except the closed `gpt-5.6-sol` row effective 2026-10-31, last read on 2026-11-16. All rows are tier A (verified against the primary source) except the two Gemini Pro rows effective 2026-10-31, which are tier B because their whole-request rule comes from Google's Vertex AI page, and the 2027-01-01 `gemini-2.5-pro` row, which is tier B because its rate is inferred. Every row has a shelf life of 30 days, so the tool warns about a row read on 2026-12-01 from 2027-01-01 until it is re-checked or a later row replaces it. Tier B raises no warning of its own; only tier C does. The pages state when a current price ends or changes, not when it began, so each current row uses the date it was first checked as its effective-from date. Seed prices are refreshed about every four weeks on a best-effort basis; the tool warns when a row that has not been replaced is older than its shelf life.
 
 | Provider and model | Effective from | Input / output | Band | As of | Tier | Shelf life |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -122,14 +122,14 @@ Every row below was read from the provider's own pricing page on its as-of date 
 | OpenAI `gpt-6.1-sol` | 2026-10-31 | 2.00 / 10.00 up to 272,000 input tokens; 4.00 / 15.00 above | same as above | 2026-12-01 | A | 30 days |
 | OpenAI `gpt-6.1-terra` | 2026-10-31 | 1.00 / 5.00 up to 272,000 input tokens; 2.00 / 7.50 above | same as above | 2026-12-01 | A | 30 days |
 | OpenAI `gpt-6-luna` | 2026-10-31 | 0.10 / 0.50 up to 272,000 input tokens; 0.20 / 0.75 above | same as above | 2026-12-01 | A | 30 days |
-| OpenAI `gpt-5.6-sol` | 2026-10-31 | 4.00 / 20.00 up to 272,000 input tokens; 8.00 / 30.00 above (promotion ended, see note) | same as above | 2026-11-16 | A | 3650 days |
+| OpenAI `gpt-5.6-sol` | 2026-10-31 | 4.00 / 20.00 up to 272,000 input tokens; 8.00 / 30.00 above (promotion ended, see note) | same as above | 2026-11-16 | A | 30 days |
 | OpenAI `gpt-5.6-sol` | 2026-12-01 | 5.00 / 30.00 up to 272,000 input tokens; 10.00 / 45.00 above | same as above | 2026-12-01 | A | 30 days |
 | OpenAI `gpt-5.6-terra` | 2026-10-31 | 2.00 / 12.00 up to 272,000 input tokens; 4.00 / 18.00 above | same as above | 2026-12-01 | A | 30 days |
 | OpenAI `gpt-5.6-luna` | 2026-10-31 | 0.20 / 1.20 up to 272,000 input tokens; 0.40 / 1.80 above | same as above | 2026-12-01 | A | 30 days |
 | OpenAI `gpt-5.5` | 2026-10-31 | 5.00 / 30.00 up to 272,000 input tokens; 10.00 / 45.00 above | same as above | 2026-12-01 | A | 30 days |
 | OpenAI `gpt-5.4` | 2026-10-31 | 2.50 / 15.00 up to 272,000 input tokens; 5.00 / 22.50 above | same as above | 2026-12-01 | A | 30 days |
 
-The OpenAI upper rates are computed: the model pages give them as 2x the input rate and 1.5x the output rate. On 2026-11-16, OpenAI's pricing page and model page said the `gpt-5.6-sol` price was promotional until November 30, 2026. On 2026-12-01 they showed 5.00 / 30.00 and no promotion note. They state no start date for that price, so the new row takes 2026-12-01, the day after the stated end of the promotion. The pages no longer show the promotional price, so the closed row keeps its 2026-11-16 as-of date.
+The OpenAI upper rates are computed: the model pages give them as 2x the input rate and 1.5x the output rate. On 2026-11-16, OpenAI's pricing page and model page said the `gpt-5.6-sol` price was promotional until November 30, 2026. On 2026-12-01 they showed 5.00 / 30.00 and no promotion note. They state no start date for that price, so the new row takes 2026-12-01, the day after the stated end of the promotion. The pages no longer show the promotional price, so the closed row keeps its 2026-11-16 as-of date. The 2026-12-01 row replaces it, so from that date it raises no stale warning, except in `reprice` with an `--on` date from 2026-10-31 to 2026-11-30, where it warns from 2026-12-17.
 
 Google's pages say that from 2026-12-01 requests to `gemini-2.5-pro` are billed at Gemini 3.8 Flash rates. The 2026-12-01 row follows that statement; the 2027-01-01 row is inferred from Flash's own page.
 

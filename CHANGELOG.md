@@ -3,6 +3,12 @@ All notable changes are listed here, newest first. Versions follow semantic vers
 dates are YYYY-MM-DD. The layout follows the common "Keep a Changelog" convention.
 
 ## [Unreleased]
+### Changed
+- A price row that a later row for the same provider and model has replaced by the date in use
+  no longer raises a stale warning. In `reprice`, the row that prices the `--on` date still
+  warns when it is stale.
+- The closed `gpt-5.6-sol` row (effective 2026-10-31) has a 30-day shelf life again instead of
+  3650 days. Its rates and its 2026-11-16 as-of date are unchanged.
 
 ## [0.1.1] - 2026-12-01
 ### Changed

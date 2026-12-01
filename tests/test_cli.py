@@ -144,13 +144,15 @@ class Report(unittest.TestCase):
         self.assertEqual(len(tier_c), 1)
         self.assertIn("example-provider / model-b", tier_c[0])
 
-    def test_every_row_stale_when_today_is_later(self):
+    def test_every_row_not_replaced_is_stale_when_today_is_later(self):
         # On 2027-02-01 every fixture row (checked 2026-10-31 or earlier) is past 30 days.
         code, out, _ = run("report", CSV, "--prices", PRICES, "--today", "2027-02-01")
         self.assertEqual(code, 0)
         warnings = block(out, "WARNINGS")
-        # model-a has two rows, model-b one, model-c one.
-        self.assertEqual(len([line for line in warnings if "[stale]" in line]), 4)
+        # model-a has two rows, model-b one, model-c one. The 2027-01-01 row has replaced
+        # model-a's 2026-01-01 row, so that one is left out.
+        self.assertEqual(len([line for line in warnings if "[stale]" in line]), 3)
+        self.assertNotIn("model-a (row effective 2026-01-01)", "\n".join(warnings))
         # Priced on 2027-02-01, model-a uses its 2027-01-01 row: 1.5 times the earlier total.
         self.assertIn("  cost with bands:       $1.9200", block(out, "example-provider / model-a"))
         self.assertIn("(price row effective 2027-01-01", block(out, "example-provider / model-a")[0])
@@ -305,6 +307,52 @@ class Reprice(unittest.TestCase):
         )
         # 1,000,000 x 1 + 1,000,000 x 2 = $3.00 on the later date.
         self.assertIn("  then:   $3.0000", out)
+
+
+class ReplacedRowWarnings(unittest.TestCase):
+    """A row that a later row has replaced by --today raises no stale warning, except in
+    reprice when it is the row in force on --on. Tier C warnings are not affected.
+
+    Table: p / m has a row effective 2026-01-01, checked 2026-09-01 (60 days old on
+    2026-10-31), and a later row checked 2026-10-31.
+    """
+
+    OLD = "p / m (row effective 2026-01-01) [stale]"
+
+    def warnings(self, command, *extra, later="2026-10-01", old_tier="A"):
+        first = price_table(effective_from="2026-01-01", as_of="2026-09-01", tier=old_tier)
+        second = price_table(effective_from=later, as_of="2026-10-31")
+        table = first + second.replace("schema_version = 1\n", "")
+        with tempfile.TemporaryDirectory() as directory:
+            prices = write(directory, "p.toml", table)
+            usage = write(directory, "u.csv", "model,input_tokens,output_tokens\nm,1,1\n")
+            code, out, err = run(command, usage, "--prices", prices, "--today", TODAY, *extra)
+        self.assertEqual((code, err), (0, ""))
+        return "\n".join(block(out, "WARNINGS"))
+
+    def test_report_and_schedule_skip_a_replaced_row(self):
+        for command in ("report", "schedule"):
+            with self.subTest(command=command):
+                self.assertEqual(self.warnings(command), "WARNINGS\n  none")
+
+    def test_a_row_still_in_force_warns_while_the_later_row_is_in_the_future(self):
+        for command in ("report", "schedule"):
+            with self.subTest(command=command):
+                self.assertIn(self.OLD, self.warnings(command, later="2027-01-01"))
+
+    def test_reprice_on_a_future_date_skips_a_replaced_row(self):
+        self.assertEqual(self.warnings("reprice", "--on", "2027-01-01"), "WARNINGS\n  none")
+
+    def test_reprice_warns_about_a_replaced_row_that_prices_the_on_date(self):
+        self.assertIn(self.OLD, self.warnings("reprice", "--on", "2026-09-30"))
+
+    def test_reprice_skips_it_when_the_later_row_prices_the_on_date(self):
+        self.assertEqual(self.warnings("reprice", "--on", "2026-10-01"), "WARNINGS\n  none")
+
+    def test_a_replaced_tier_c_row_still_raises_its_tier_warning(self):
+        text = self.warnings("report", old_tier="C")
+        self.assertIn("p / m (row effective 2026-01-01) [tier_c]", text)
+        self.assertNotIn("[stale]", text)
 
 
 class BadInput(unittest.TestCase):
