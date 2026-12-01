@@ -26,7 +26,7 @@ Options shared by all three commands:
 Example, on a made-up three-request export (`tests/fixtures/seed_usage.csv`), trimmed:
 
 ```text
-$ aicost report seed_usage.csv --today 2026-11-16
+$ aicost report seed_usage.csv --today 2026-12-01
 anthropic / claude-haiku-5-5  (price row effective 2026-10-31, tier A)
   band: threshold 100,000 input tokens; a request at exactly the threshold stays in the lower band; the upper band prices the whole request
   rates, $ per 1M tokens: input $0.10 / $0.50, output $0.50 / $2.50 (lower / upper band)
@@ -45,7 +45,7 @@ The app is not an invoice, a billing reconciliation, or a forecast. It does not 
 - It does not read any provider's own export format. You map your export to the columns above first. Where a provider counts cached tokens toward prompt length (one provider's page says it does), put those tokens in `input_tokens`, or the band will be wrong.
 - It looks nothing up. Prices come only from the table, and the table holds only the rows listed under "Data and sources". A model that is not in the table is listed as unpriced.
 - The seed table is a sample, not a full catalog. It holds the models listed under "Data and sources" and no others. A model that is missing is a gap in the seed, not a finding about that provider.
-- Two rules rest on less than a plain statement. Google's Gemini API pricing page, as read on 2026-11-16, shows a 200k band for Gemini 3.1 Pro Preview and Gemini 2.5 Pro but does not say whether the higher rate covers the whole request. The `whole_request` setting on those two rows comes from Google's separate Vertex AI pricing page, which says all tokens are charged at the long-context rate above 200K. And no OpenAI or Google page defines "K". This project reads K as 1,000, so 272K is 272,000 and 200k is 200,000. If a provider meant 1,024 per K, the thresholds would be 278,528 and 204,800, and requests between the two counts would be banded wrongly.
+- Two rules rest on less than a plain statement. Google's Gemini API pricing page, as read on 2026-12-01, shows a 200k band for Gemini 3.1 Pro Preview and Gemini 2.5 Pro but does not say whether the higher rate covers the whole request. The `whole_request` setting on those two rows comes from Google's separate Vertex AI pricing page, which says all tokens are charged at the long-context rate above 200K. And no OpenAI or Google page defines "K". This project reads K as 1,000, so 272K is 272,000 and 200k is 200,000. If a provider meant 1,024 per K, the thresholds would be 278,528 and 204,800, and requests between the two counts would be banded wrongly.
 
 What would show its output wrong:
 - A provider invoice for a period of usage that is entirely on models in the table, with no cache, batch, or regional pricing, that differs from the report's cost with bands by more than rounding.
@@ -101,43 +101,44 @@ Run the tests, from the repository root, with: `python -m unittest discover -s t
 This app makes no network calls. It reads the usage file and the price table, and it writes to standard output and standard error. No telemetry. Your usage file stays on your machine.
 
 ## Data and sources
-Every row below was read from the provider's own pricing page on its as-of date (the whole-request rule for the two Gemini Pro rows and the OpenAI long-context rule come from other provider pages, named under "Sources"), as US dollars per million tokens, Standard (not batch or flex) paid-tier text prices. All rows were re-read on 2026-11-16. All rows are tier A (verified against the primary source) except the two Gemini Pro rows effective 2026-10-31, which are tier B because their whole-request rule comes from Google's Vertex AI page, and the 2027-01-01 `gemini-2.5-pro` row, which is tier B because its rate is inferred. Every row has a shelf life of 30 days except `gpt-5.6-sol` (14 days), so the tool warns about a row from 2026-12-17 (rows read on 2026-11-16), and about `gpt-5.6-sol` from 2026-12-01, the day after its promotion ends, until it is re-checked. Tier B raises no warning of its own; only tier C does. The pages state when a current price ends or changes, not when it began, so each current row uses the date it was first checked as its effective-from date. Seed prices are refreshed about every four weeks on a best-effort basis; the tool warns when a row is older than its shelf life.
+Every row below was read from the provider's own pricing page on its as-of date (the whole-request rule for the two Gemini Pro rows and the OpenAI long-context rule come from other provider pages, named under "Sources"), as US dollars per million tokens, Standard (not batch or flex) paid-tier text prices. All rows were re-read on 2026-12-01 except the closed `gpt-5.6-sol` row effective 2026-10-31, last read on 2026-11-16. All rows are tier A (verified against the primary source) except the two Gemini Pro rows effective 2026-10-31, which are tier B because their whole-request rule comes from Google's Vertex AI page, and the 2027-01-01 `gemini-2.5-pro` row, which is tier B because its rate is inferred. Every row has a shelf life of 30 days except the closed `gpt-5.6-sol` row (3650 days, because the pages no longer show its price), so the tool warns about a row read on 2026-12-01 from 2027-01-01 until it is re-checked. Tier B raises no warning of its own; only tier C does. The pages state when a current price ends or changes, not when it began, so each current row uses the date it was first checked as its effective-from date. Seed prices are refreshed about every four weeks on a best-effort basis; the tool warns when a row is older than its shelf life.
 
 | Provider and model | Effective from | Input / output | Band | As of | Tier | Shelf life |
 | --- | --- | --- | --- | --- | --- | --- |
-| Google `gemini-3.8-flash` | 2026-10-31 | 0.75 / 3.75 | single | 2026-11-16 | A | 30 days |
-| Google `gemini-3.8-flash` | 2027-01-01 | 1.50 / 7.50 | single | 2026-11-16 | A | 30 days |
-| Google `gemini-3.6-flash` | 2026-10-31 | 0.75 / 3.75 | single | 2026-11-16 | A | 30 days |
-| Google `gemini-3.6-flash` | 2027-01-01 | 1.50 / 7.50 | single | 2026-11-16 | A | 30 days |
-| Google `gemini-4-argon` | 2026-10-31 | 2.00 / 10.00 | single | 2026-11-16 | A | 30 days |
-| Google `gemini-4-argon` | 2026-12-01 | 4.00 / 20.00 | single | 2026-11-16 | A | 30 days |
-| Google `gemini-3.1-pro-preview` | 2026-10-31 | 2.00 / 12.00 up to 200,000 input tokens; 4.00 / 18.00 above | 200,000, at or below stays lower; upper band prices the whole request | 2026-11-16 | B | 30 days |
-| Google `gemini-2.5-pro` | 2026-10-31 | 1.25 / 10.00 up to 200,000 input tokens; 2.50 / 15.00 above | 200,000, at or below stays lower; upper band prices the whole request | 2026-11-16 | B | 30 days |
-| Google `gemini-2.5-pro` | 2026-12-01 | 0.75 / 3.75 | single | 2026-11-16 | A | 30 days |
-| Google `gemini-2.5-pro` | 2027-01-01 | 1.50 / 7.50 (inferred, see note) | single | 2026-11-16 | B | 30 days |
-| Anthropic `claude-haiku-5-5` | 2026-10-31 | 0.10 / 0.50 up to 100,000 input tokens; 0.50 / 2.50 above | 100,000, at or below stays lower; upper band prices the whole request | 2026-11-16 | A | 30 days |
-| Anthropic `claude-opus-5` | 2026-11-01 | 5.00 / 25.00 | single | 2026-11-16 | A | 30 days |
-| Anthropic `claude-opus-5-5` | 2026-11-01 | 4.00 / 20.00 | single | 2026-11-16 | A | 30 days |
-| Anthropic `claude-sonnet-5` | 2026-11-01 | 2.00 / 10.00 | single | 2026-11-16 | A | 30 days |
-| Anthropic `claude-sonnet-5-5` | 2026-11-01 | 2.00 / 10.00 | single | 2026-11-16 | A | 30 days |
-| OpenAI `gpt-6-astra` | 2026-10-31 | 10.00 / 50.00 up to 272,000 input tokens; 20.00 / 75.00 above | 272,000, at or below stays lower; upper band prices the whole request | 2026-11-16 | A | 30 days |
-| OpenAI `gpt-6.1-sol` | 2026-10-31 | 2.00 / 10.00 up to 272,000 input tokens; 4.00 / 15.00 above | same as above | 2026-11-16 | A | 30 days |
-| OpenAI `gpt-6.1-terra` | 2026-10-31 | 1.00 / 5.00 up to 272,000 input tokens; 2.00 / 7.50 above | same as above | 2026-11-16 | A | 30 days |
-| OpenAI `gpt-6-luna` | 2026-10-31 | 0.10 / 0.50 up to 272,000 input tokens; 0.20 / 0.75 above | same as above | 2026-11-16 | A | 30 days |
-| OpenAI `gpt-5.6-sol` | 2026-10-31 | 4.00 / 20.00 up to 272,000 input tokens; 8.00 / 30.00 above (promotional, see note) | same as above | 2026-11-16 | A | 14 days |
-| OpenAI `gpt-5.6-terra` | 2026-10-31 | 2.00 / 12.00 up to 272,000 input tokens; 4.00 / 18.00 above | same as above | 2026-11-16 | A | 30 days |
-| OpenAI `gpt-5.6-luna` | 2026-10-31 | 0.20 / 1.20 up to 272,000 input tokens; 0.40 / 1.80 above | same as above | 2026-11-16 | A | 30 days |
-| OpenAI `gpt-5.5` | 2026-10-31 | 5.00 / 30.00 up to 272,000 input tokens; 10.00 / 45.00 above | same as above | 2026-11-16 | A | 30 days |
-| OpenAI `gpt-5.4` | 2026-10-31 | 2.50 / 15.00 up to 272,000 input tokens; 5.00 / 22.50 above | same as above | 2026-11-16 | A | 30 days |
+| Google `gemini-3.8-flash` | 2026-10-31 | 0.75 / 3.75 | single | 2026-12-01 | A | 30 days |
+| Google `gemini-3.8-flash` | 2027-01-01 | 1.50 / 7.50 | single | 2026-12-01 | A | 30 days |
+| Google `gemini-3.6-flash` | 2026-10-31 | 0.75 / 3.75 | single | 2026-12-01 | A | 30 days |
+| Google `gemini-3.6-flash` | 2027-01-01 | 1.50 / 7.50 | single | 2026-12-01 | A | 30 days |
+| Google `gemini-4-argon` | 2026-10-31 | 2.00 / 10.00 | single | 2026-12-01 | A | 30 days |
+| Google `gemini-4-argon` | 2026-12-01 | 4.00 / 20.00 | single | 2026-12-01 | A | 30 days |
+| Google `gemini-3.1-pro-preview` | 2026-10-31 | 2.00 / 12.00 up to 200,000 input tokens; 4.00 / 18.00 above | 200,000, at or below stays lower; upper band prices the whole request | 2026-12-01 | B | 30 days |
+| Google `gemini-2.5-pro` | 2026-10-31 | 1.25 / 10.00 up to 200,000 input tokens; 2.50 / 15.00 above | 200,000, at or below stays lower; upper band prices the whole request | 2026-12-01 | B | 30 days |
+| Google `gemini-2.5-pro` | 2026-12-01 | 0.75 / 3.75 | single | 2026-12-01 | A | 30 days |
+| Google `gemini-2.5-pro` | 2027-01-01 | 1.50 / 7.50 (inferred, see note) | single | 2026-12-01 | B | 30 days |
+| Anthropic `claude-haiku-5-5` | 2026-10-31 | 0.10 / 0.50 up to 100,000 input tokens; 0.50 / 2.50 above | 100,000, at or below stays lower; upper band prices the whole request | 2026-12-01 | A | 30 days |
+| Anthropic `claude-opus-5` | 2026-11-01 | 5.00 / 25.00 | single | 2026-12-01 | A | 30 days |
+| Anthropic `claude-opus-5-5` | 2026-11-01 | 4.00 / 20.00 | single | 2026-12-01 | A | 30 days |
+| Anthropic `claude-sonnet-5` | 2026-11-01 | 2.00 / 10.00 | single | 2026-12-01 | A | 30 days |
+| Anthropic `claude-sonnet-5-5` | 2026-11-01 | 2.00 / 10.00 | single | 2026-12-01 | A | 30 days |
+| OpenAI `gpt-6-astra` | 2026-10-31 | 10.00 / 50.00 up to 272,000 input tokens; 20.00 / 75.00 above | 272,000, at or below stays lower; upper band prices the whole request | 2026-12-01 | A | 30 days |
+| OpenAI `gpt-6.1-sol` | 2026-10-31 | 2.00 / 10.00 up to 272,000 input tokens; 4.00 / 15.00 above | same as above | 2026-12-01 | A | 30 days |
+| OpenAI `gpt-6.1-terra` | 2026-10-31 | 1.00 / 5.00 up to 272,000 input tokens; 2.00 / 7.50 above | same as above | 2026-12-01 | A | 30 days |
+| OpenAI `gpt-6-luna` | 2026-10-31 | 0.10 / 0.50 up to 272,000 input tokens; 0.20 / 0.75 above | same as above | 2026-12-01 | A | 30 days |
+| OpenAI `gpt-5.6-sol` | 2026-10-31 | 4.00 / 20.00 up to 272,000 input tokens; 8.00 / 30.00 above (promotion ended, see note) | same as above | 2026-11-16 | A | 3650 days |
+| OpenAI `gpt-5.6-sol` | 2026-12-01 | 5.00 / 30.00 up to 272,000 input tokens; 10.00 / 45.00 above | same as above | 2026-12-01 | A | 30 days |
+| OpenAI `gpt-5.6-terra` | 2026-10-31 | 2.00 / 12.00 up to 272,000 input tokens; 4.00 / 18.00 above | same as above | 2026-12-01 | A | 30 days |
+| OpenAI `gpt-5.6-luna` | 2026-10-31 | 0.20 / 1.20 up to 272,000 input tokens; 0.40 / 1.80 above | same as above | 2026-12-01 | A | 30 days |
+| OpenAI `gpt-5.5` | 2026-10-31 | 5.00 / 30.00 up to 272,000 input tokens; 10.00 / 45.00 above | same as above | 2026-12-01 | A | 30 days |
+| OpenAI `gpt-5.4` | 2026-10-31 | 2.50 / 15.00 up to 272,000 input tokens; 5.00 / 22.50 above | same as above | 2026-12-01 | A | 30 days |
 
-The OpenAI upper rates are computed: the model pages give them as 2x the input rate and 1.5x the output rate. OpenAI's pricing page and model page, read on 2026-11-16, say the `gpt-5.6-sol` price is promotional until November 30, 2026 and state no later price. Check OpenAI's page before relying on that row after that date.
+The OpenAI upper rates are computed: the model pages give them as 2x the input rate and 1.5x the output rate. On 2026-11-16, OpenAI's pricing page and model page said the `gpt-5.6-sol` price was promotional until November 30, 2026. On 2026-12-01 they showed 5.00 / 30.00 and no promotion note. They state no start date for that price, so the new row takes 2026-12-01, the day after the stated end of the promotion. The pages no longer show the promotional price, so the closed row keeps its 2026-11-16 as-of date.
 
 Google's pages say that from 2026-12-01 requests to `gemini-2.5-pro` are billed at Gemini 3.8 Flash rates. The 2026-12-01 row follows that statement; the 2027-01-01 row is inferred from Flash's own page.
 
 Sources:
-- Google rows: https://aistudio.google.com/docs/pricing (read 2026-11-16), with the deprecation and routing statement for `gemini-2.5-pro` also on https://aistudio.google.com/docs/deprecations. The whole-request rule for the two Pro rows is from https://cloud.google.com/model-garden/pricing (Vertex AI, now titled Agent Platform Pricing, a different Google product), read 2026-10-31 and again 2026-11-16.
-- Anthropic rows: https://platform.claude.com/docs/en/about-claude/pricing (read 2026-11-16; the four Opus and Sonnet rows are single band because the page says Claude 4.6 and later models other than Haiku 5.5 include the full 1M token context window at standard pricing). Model IDs come from https://platform.claude.com/docs/en/about-claude/models/overview and https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions, and all four IDs are listed as Active on https://platform.claude.com/docs/en/about-claude/model-deprecations. Fast mode and cache prices are not modeled.
-- OpenAI rows: rates and the 272K toggle from https://developers.openai.com/api/docs/pricing; the long-context rule from each model's page, `https://developers.openai.com/api/docs/models/<model>`, read 2026-11-16 in a browser, one visit per page.
+- Google rows: https://aistudio.google.com/docs/pricing (read 2026-12-01), with the deprecation and routing statement for `gemini-2.5-pro` also on https://aistudio.google.com/docs/deprecations. The whole-request rule for the two Pro rows is from https://cloud.google.com/model-garden/pricing (Vertex AI, now titled Agent Platform Pricing, a different Google product), read 2026-10-31, 2026-11-16, and 2026-12-01.
+- Anthropic rows: https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-01; the four Opus and Sonnet rows are single band because the page says Claude 4.6 and later models other than Haiku 5.5 include the full 1M token context window at standard pricing). Model IDs come from https://platform.claude.com/docs/en/models/overview and https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions, and all four IDs are listed as Active on https://platform.claude.com/docs/en/about-claude/model-deprecations. Fast mode and cache prices are not modeled.
+- OpenAI rows: rates and the 272K toggle from https://developers.openai.com/api/docs/pricing; the long-context rule from each model's page, `https://developers.openai.com/api/docs/models/<model>`, read 2026-12-01 in a browser, one visit per page.
 
 Each row in `src/aicost/data/prices.toml` carries its own source URL, as-of date, tier, shelf life, and a note quoting the page wording it follows.
 
