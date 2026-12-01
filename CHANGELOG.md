@@ -4,6 +4,14 @@ dates are YYYY-MM-DD. The layout follows the common "Keep a Changelog" conventio
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-01
+### Changed
+- Seed prices re-read at the providers' pages on 2026-12-01. `gpt-5.6-sol` has a new row
+  effective 2026-12-01: 5.00 / 30.00 US dollars per million tokens up to 272,000 input tokens,
+  and 10.00 / 45.00 above. No other seeded rate, threshold, or band rule changed.
+- The earlier `gpt-5.6-sol` promotional row keeps its 2026-11-16 as-of date, because the pages
+  no longer show its price, and its shelf life is long enough that it raises no stale warning.
+
 ## [0.1.0] - 2026-11-16
 ### Added
 - `aicost report`: spend by band, share of spend above each threshold, and the gap to

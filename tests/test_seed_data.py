@@ -15,9 +15,18 @@ from aicost.bandcost import price_request
 from aicost.core import load_price_table, stale_warnings, tier_warnings
 
 SEED = Path(__file__).resolve().parents[1] / "src" / "aicost" / "data" / "prices.toml"
-# The day every seed row was last re-read at its provider's own page (tag-day re-check,
-# 2026-11-16). Update this when the seed prices are re-checked.
-CHECKED = datetime.date(2026, 11, 16)
+# The day the seed rows were last re-read at their providers' own pages (data refresh,
+# 2026-12-01). Update this when the seed prices are re-checked.
+CHECKED = datetime.date(2026, 12, 1)
+# The closed gpt-5.6-sol promotional row: its rates left OpenAI's pages, so it keeps the day
+# they were last read and a shelf life long enough that it raises no stale warning.
+CLOSED_ROW = ("openai", "gpt-5.6-sol", datetime.date(2026, 10, 31))
+CLOSED_ROW_LAST_READ = datetime.date(2026, 11, 16)
+CLOSED_ROW_SHELF_LIFE = 3650
+
+
+def is_closed(row):
+    return (row.provider, row.model, row.effective_from) == CLOSED_ROW
 
 
 class SeedData(unittest.TestCase):
@@ -58,9 +67,10 @@ class SeedData(unittest.TestCase):
         return rows[0]
 
     def test_every_row_was_read_on_the_check_day(self):
+        """Except the closed promotional row, which keeps the day its rates were last read."""
         for row in load_price_table(SEED):
             with self.subTest(row=(row.provider, row.model, row.effective_from)):
-                self.assertEqual(row.as_of, CHECKED)
+                self.assertEqual(row.as_of, CLOSED_ROW_LAST_READ if is_closed(row) else CHECKED)
 
     def test_google_rows_cite_the_current_pricing_urls(self):
         """Google's pricing page moved to aistudio.google.com and the Vertex page to
@@ -120,24 +130,63 @@ class SeedData(unittest.TestCase):
             self.assertEqual((pro.input_per_mtok, pro.output_per_mtok),
                              (reference.input_per_mtok, reference.output_per_mtok))  # fmt: skip
 
-    def test_gpt_5_6_sol_goes_stale_the_day_after_its_promotion_ends(self):
-        """OpenAI's pages (read 2026-11-16): promotional pricing is available until
-        2026-11-30 and no later price is stated. A 14-day shelf life from the 2026-11-16 check
-        makes the row stale from 2026-12-01 and no earlier."""
-        row = self._row("openai", "gpt-5.6-sol")
-        self.assertEqual(row.shelf_life_days, 14)
-        last_promo_day = datetime.date(2026, 11, 30)
-        self.assertEqual(stale_warnings((row,), last_promo_day), [])
-        self.assertEqual(len(stale_warnings((row,), last_promo_day + datetime.timedelta(days=1))), 1)
-        self.assertIn("November 30, 2026", row.notes)
+    def _sol_rows(self):
+        rows = sorted(
+            (r for r in load_price_table(SEED) if r.model == "gpt-5.6-sol"),
+            key=lambda r: r.effective_from,
+        )
+        self.assertEqual(
+            [r.effective_from for r in rows], [datetime.date(2026, 10, 31), datetime.date(2026, 12, 1)]
+        )
+        return rows
+
+    def test_gpt_5_6_sol_has_the_closed_promo_row_and_the_new_row(self):
+        """OpenAI's pages said (read 2026-11-16) the promotional price ran until 2026-11-30.
+        Read on 2026-12-01 they show 5 and 30 and no promotion note, with no start date, so the
+        new row takes the day after the stated end of the promotion."""
+        old, new = self._sol_rows()
+        self.assertEqual(
+            (old.input_per_mtok, old.output_per_mtok, old.input_per_mtok_above, old.output_per_mtok_above),
+            (Decimal("4"), Decimal("20"), Decimal("8"), Decimal("30")),
+        )
+        self.assertEqual(
+            (new.input_per_mtok, new.output_per_mtok, new.input_per_mtok_above, new.output_per_mtok_above),
+            (Decimal("5"), Decimal("30"), Decimal("10"), Decimal("45")),
+        )
+        self.assertEqual((new.as_of, new.tier), (CHECKED, "A"))
+        self.assertEqual(old.as_of, CLOSED_ROW_LAST_READ)
+        self.assertIn("Closed promotional row", old.notes)
+        self.assertIn("November 30, 2026", old.notes)
         # The earlier reading ("at least through November 21") may be quoted as history only.
-        self.assertNotIn("is available at least through November 21", row.notes)
+        self.assertNotIn("is available at least through November 21", old.notes)
+        self.assertIn("day after the stated end of the promotion", new.notes)
+
+    def test_new_gpt_5_6_sol_row_at_and_just_above_the_threshold(self):
+        """Hand computed, input $5 and output $30 below, $10 and $45 above, per million.
+
+        272,000 in and 1,000 out: 272000*5/1e6 + 1000*30/1e6 = 1.36 + 0.03 = 1.39.
+        272,001 in and 1,000 out (whole request, upper rates): 272001*10/1e6 + 1000*45/1e6
+        = 2.72001 + 0.045 = 2.76501.
+        """
+        new = self._sol_rows()[1]
+        self.assertEqual(price_request(new, 272_000, 1_000).total, Decimal("1.39"))
+        self.assertEqual(price_request(new, 272_001, 1_000).total, Decimal("2.76501"))
+
+    def test_the_closed_promo_row_raises_no_stale_warning(self):
+        old = self._sol_rows()[0]
+        for day in (CHECKED, datetime.date(2027, 1, 4)):
+            with self.subTest(day=day):
+                self.assertEqual(stale_warnings((old,), day), [])
+
+    def test_the_new_gpt_5_6_sol_row_goes_stale_after_30_days(self):
+        new = self._sol_rows()[1]
+        self.assertEqual(stale_warnings((new,), datetime.date(2026, 12, 31)), [])
+        self.assertEqual(len(stale_warnings((new,), datetime.date(2027, 1, 1))), 1)
 
     def test_every_other_row_keeps_the_30_day_shelf_life(self):
         for row in load_price_table(SEED):
-            if row.model != "gpt-5.6-sol":
-                with self.subTest(row=(row.provider, row.model, row.effective_from)):
-                    self.assertEqual(row.shelf_life_days, 30)
+            with self.subTest(row=(row.provider, row.model, row.effective_from)):
+                self.assertEqual(row.shelf_life_days, CLOSED_ROW_SHELF_LIFE if is_closed(row) else 30)
 
     def test_openai_rows_follow_the_pages_272k_whole_request_rule(self):
         models = (
@@ -145,15 +194,17 @@ class SeedData(unittest.TestCase):
             "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4",
         )  # fmt: skip
         for model in models:
-            with self.subTest(model=model):
-                row = self._row("openai", model)
-                self.assertEqual(row.threshold_tokens, 272_000)
-                self.assertEqual(row.boundary, "at_or_below")
-                self.assertEqual(row.applies_to, "whole_request")
-                # The model pages say 2x input and 1.5x output above the threshold.
-                self.assertEqual(row.input_per_mtok_above, row.input_per_mtok * 2)
-                self.assertEqual(row.output_per_mtok_above, row.output_per_mtok * Decimal("1.5"))
-                self.assertIn("272", row.notes)
+            rows = [r for r in load_price_table(SEED) if (r.provider, r.model) == ("openai", model)]
+            self.assertEqual(len(rows), 2 if model == "gpt-5.6-sol" else 1, model)
+            for row in rows:
+                with self.subTest(model=model, effective_from=row.effective_from):
+                    self.assertEqual(row.threshold_tokens, 272_000)
+                    self.assertEqual(row.boundary, "at_or_below")
+                    self.assertEqual(row.applies_to, "whole_request")
+                    # The model pages say 2x input and 1.5x output above the threshold.
+                    self.assertEqual(row.input_per_mtok_above, row.input_per_mtok * 2)
+                    self.assertEqual(row.output_per_mtok_above, row.output_per_mtok * Decimal("1.5"))
+                    self.assertIn("272", row.notes)
 
     def test_gpt_5_5_at_and_just_above_the_threshold(self):
         """Hand computed, input $5 and output $30 below, $10 and $45 above, per million.
