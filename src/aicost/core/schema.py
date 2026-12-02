@@ -13,6 +13,7 @@ from decimal import Decimal
 from typing import Any
 from urllib.parse import urlsplit
 
+from aicost.core.problems import Problems
 from aicost.core.text import ECHO_LIMIT, safe_text
 
 SCHEMA_VERSION = 1
@@ -85,10 +86,13 @@ class PriceWarning:
 
 
 class PriceTableError(ValueError):
-    """The price table is invalid. `problems` lists every problem found."""
+    """The price table is invalid. `problems` lists the first 100 problems found, then one line
+    saying how many more there are. `only_future_dates` covers every problem, listed or not."""
 
-    def __init__(self, problems: list[str]):
-        self.problems = list(problems)
+    def __init__(self, problems: list[str] | Problems):
+        found = problems if isinstance(problems, Problems) else Problems(problems)
+        self.problems = found.listed()
+        self.only_future_dates = found.only_future_dates
         super().__init__("; ".join(self.problems))
 
 
@@ -101,7 +105,7 @@ def _is_date(value: Any) -> bool:
     return isinstance(value, datetime.date) and not isinstance(value, datetime.datetime)
 
 
-def _rate(value: Any, name: str, problems: list[str], where: str) -> Decimal | None:
+def _rate(value: Any, name: str, problems: Problems, where: str) -> Decimal | None:
     """Accept an int or Decimal that is finite, not negative, zero or at least
     MIN_NONZERO_RATE_PER_MTOK, at most MAX_RATE_PER_MTOK, and of at most MAX_RATE_DIGITS
     significant digits. Zero comes back as Decimal(0), without a sign or an exponent.
@@ -140,14 +144,14 @@ def _label_part(value: Any) -> str:
     return f"<{type(value).__name__}>"
 
 
-def _text(value: Any, name: str, problems: list[str], where: str) -> str | None:
+def _text(value: Any, name: str, problems: Problems, where: str) -> str | None:
     if not isinstance(value, str) or not value.strip():
         problems.append(f"{where}: {name} must be a non-empty string")
         return None
     return value
 
 
-def _name(value: Any, name: str, problems: list[str], where: str) -> str | None:
+def _name(value: Any, name: str, problems: Problems, where: str) -> str | None:
     """A provider or model: non-empty, with no leading or trailing whitespace.
 
     A usage record's provider and model are stripped when read, so a table value that still has
@@ -160,7 +164,7 @@ def _name(value: Any, name: str, problems: list[str], where: str) -> str | None:
     return text
 
 
-def validate_row(raw: Any, index: int, today: datetime.date, problems: list[str]) -> PriceRow | None:
+def validate_row(raw: Any, index: int, today: datetime.date, problems: Problems) -> PriceRow | None:
     """Validate one raw row. Append every problem found; return a row only if none."""
     where = f"row {index}"
     if not isinstance(raw, dict):
@@ -264,11 +268,17 @@ def validate_row(raw: Any, index: int, today: datetime.date, problems: list[str]
     )
 
 
-def validate_rows(raw_rows: Any, today: datetime.date) -> tuple[PriceRow, ...]:
-    """Validate raw rows, report every problem together, and return typed rows."""
-    problems: list[str] = []
+def validate_rows(
+    raw_rows: Any, today: datetime.date, problems: Problems | None = None
+) -> tuple[PriceRow, ...]:
+    """Validate raw rows, report the problems together, and return typed rows.
+
+    `problems` may already hold problems found elsewhere in the table; any problem raises.
+    """
+    problems = Problems() if problems is None else problems
     if not isinstance(raw_rows, list) or not raw_rows:
-        raise PriceTableError(["the table needs at least one [[price]] row"])
+        problems.append("the table needs at least one [[price]] row")
+        raise PriceTableError(problems)
 
     rows: list[PriceRow] = []
     seen: dict[tuple[str, str, datetime.date], int] = {}

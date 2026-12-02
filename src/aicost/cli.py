@@ -3,8 +3,9 @@
 All three read a price table (TOML) and a usage export (CSV or JSON Lines). Output is plain
 ASCII text on standard output: any character in a file name, provider, model, or other text
 read from a file that is not printable ASCII is shown as a backslash escape. Problems with
-the input files go to standard error and exit code 1. Money is rounded to four decimals for
-display only; the arithmetic is exact.
+the input files go to standard error and exit code 1: the first 100, then how many more there
+are. Money is rounded for display only (four decimals, or two significant digits for a nonzero
+amount under $0.0001); the arithmetic is exact.
 """
 
 from __future__ import annotations
@@ -49,12 +50,25 @@ NOTE = (
 # ---------------------------------------------------------------- formatting
 
 
+# Under this size a nonzero amount keeps two significant digits instead of four decimals, so that
+# it never prints as $0.0000. The calculator page (web/ui.js, `dollars`) does the same.
+_TINY_AMOUNT = Decimal("0.0001")
+_MAX_DECIMALS = 20  # beyond this, exponent form (such as 1.0e-33), as on the page
+
+
+def _digits(value: Decimal) -> str:
+    if value == 0 or abs(value) >= _TINY_AMOUNT:
+        return f"{value:,.4f}"
+    places = 1 - value.adjusted()  # adjusted() is the exponent of the first significant digit
+    return f"{value:.{places}f}" if places <= _MAX_DECIMALS else f"{value:.1e}"
+
+
 def _money(value: Decimal) -> str:
-    return f"${value:,.4f}"
+    return f"${_digits(value)}"
 
 
 def _signed_money(value: Decimal) -> str:
-    return f"{'+' if value >= 0 else '-'}${abs(value):,.4f}"
+    return f"{'+' if value >= 0 else '-'}${_digits(abs(value))}"
 
 
 def _percent(fraction: Decimal) -> str:
@@ -426,7 +440,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         rows = _load_prices(args)
     except PriceTableError as error:
-        return _input_error(args.prices_name, error.problems, _future_hint(error.problems, args.today))
+        return _input_error(args.prices_name, error.problems, _future_hint(error, args.today))
     except OSError as error:
         return _input_error(args.prices_name, [error.strerror or str(error)])
     try:
@@ -439,9 +453,9 @@ def main(argv: list[str] | None = None) -> int:
         return args.func(args, rows, records)
 
 
-def _future_hint(problems: list[str], today: datetime.date) -> list[str]:
+def _future_hint(error: PriceTableError, today: datetime.date) -> list[str]:
     """Explain the one cause a user can fix at once: every row was checked after the date in use."""
-    if not problems or not all(problem.endswith(" is in the future") for problem in problems):
+    if not error.problems or not error.only_future_dates:
         return []
     return [
         f"hint: every problem above is a price checked after {today}, the date in use.",

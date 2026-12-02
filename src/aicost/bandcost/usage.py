@@ -2,8 +2,8 @@
 
 Required fields: model, input_tokens, output_tokens. Optional: provider. Other columns or
 keys are ignored, because real exports carry extras. Token counts must be non-negative
-whole numbers, at most MAX_TOKENS. Every problem found in a file is reported together, with
-line numbers. A file the reader cannot read is a reported problem, never an exception. See
+whole numbers, at most MAX_TOKENS. The problems found in a file are reported together, with
+line numbers: the first 100, then how many more there are. A file the reader cannot read is a reported problem, never an exception. See
 SPEC.md, "Usage export format".
 """
 
@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from aicost.core.problems import Problems
 from aicost.core.text import ECHO_LIMIT, safe_text
 
 REQUIRED_FIELDS = ("model", "input_tokens", "output_tokens")
@@ -68,14 +69,16 @@ class UsageRecord:
 
 
 class UsageError(ValueError):
-    """The usage export is invalid. `problems` lists every problem found."""
+    """The usage export is invalid. `problems` lists the first 100 problems found, then one line
+    saying how many more there are."""
 
-    def __init__(self, problems: list[str]):
-        self.problems = list(problems)
+    def __init__(self, problems: list[str] | Problems):
+        found = problems if isinstance(problems, Problems) else Problems(problems)
+        self.problems = found.listed()
         super().__init__("; ".join(self.problems))
 
 
-def _count(value: Any, name: str, line: int, problems: list[str], text_ok: bool) -> int | None:
+def _count(value: Any, name: str, line: int, problems: Problems, text_ok: bool) -> int | None:
     """Accept a non-negative whole number: CSV text of ASCII digits, or a JSON integer.
 
     `text_ok` is true for CSV, where every field is text. In JSON Lines a string is rejected.
@@ -105,7 +108,7 @@ def _count(value: Any, name: str, line: int, problems: list[str], text_ok: bool)
 
 
 def _record(
-    raw: dict[str, Any], line: int, problems: list[str], text_ok: bool
+    raw: dict[str, Any], line: int, problems: Problems, text_ok: bool
 ) -> UsageRecord | None:
     start = len(problems)
     model = raw.get("model")
@@ -131,8 +134,8 @@ def _record(
 
 
 def parse_usage_csv(text: str) -> tuple[UsageRecord, ...]:
-    """Parse CSV text with a header row. Raises UsageError listing every problem."""
-    problems: list[str] = []
+    """Parse CSV text with a header row. Raises UsageError listing the problems found."""
+    problems = Problems()
     reader = csv.reader(io.StringIO(text))
     try:
         header = next(reader, None)
@@ -182,7 +185,7 @@ def parse_usage_csv(text: str) -> tuple[UsageRecord, ...]:
 
 def parse_usage_jsonl(text: str) -> tuple[UsageRecord, ...]:
     """Parse JSON Lines text (one object per line, blank lines and whitespace-only lines skipped)."""
-    problems: list[str] = []
+    problems = Problems()
     records: list[UsageRecord] = []
     for line, content in enumerate(text.split("\n"), start=1):
         if not content.strip():

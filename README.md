@@ -21,7 +21,7 @@ Options shared by all three commands:
 | `--format csv\|jsonl` | Usage file format. Default: decided by the file suffix (`.csv` or `.jsonl`). |
 | `--today YYYY-MM-DD` | Treat this as today's date. Default: the system date. It sets which price rows are in force and which are stale. |
 
-`reprice` also requires `--on YYYY-MM-DD`. Exit codes: 0 on success, 1 when a price or usage file cannot be used (problems are printed on standard error), 2 for a mistake on the command line. Text taken from your files (file names, providers, and models) is printed with any character outside printable ASCII shown as a backslash escape.
+`reprice` also requires `--on YYYY-MM-DD`. Exit codes: 0 on success, 1 when a price or usage file cannot be used (problems are printed on standard error: the first 100, then how many more there are), 2 for a mistake on the command line. Money is shown to four decimals; a nonzero amount under $0.0001 is shown with two significant digits instead (for example `$0.000012`, or `$1.0e-33` beyond 20 decimals), so only a true zero reads `$0.0000`. Percentages are shown to one decimal, so a very small one can read `0.0%`. Text taken from your files (file names, providers, and models) is printed with any character outside printable ASCII shown as a backslash escape.
 
 Example, on a made-up three-request export (`tests/fixtures/seed_usage.csv`), trimmed:
 
@@ -79,7 +79,7 @@ aicost schedule usage.csv
 aicost reprice usage.csv --on 2027-01-01
 ```
 
-To use your own prices, copy `src/aicost/data/prices.toml`, edit it, and pass it with `--prices`. Every key is validated; an unknown, missing, or invalid key is an error, and all problems in a file are reported together.
+To use your own prices, copy `src/aicost/data/prices.toml`, edit it, and pass it with `--prices`. Every key is validated; an unknown, missing, or invalid key is an error. The problems in a file are reported together: the first 100, then a line such as `and 40 more problems not listed`. A usage file's problems are listed the same way.
 
 Price table format: `schema_version = 1` (the whole number 1; `1.0` and `true` are refused), then one `[[price]]` table per row. A scheduled change is a second row for the same model with a later `effective_from`.
 

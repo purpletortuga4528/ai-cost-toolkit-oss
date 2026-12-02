@@ -5,6 +5,14 @@ dates are YYYY-MM-DD. The layout follows the common "Keep a Changelog" conventio
 ## [Unreleased]
 These changes are on the main branch only. Version 0.1.2 does not have them.
 
+### Changed
+- A nonzero money amount under $0.0001 is printed with two significant digits (for example
+  `$0.000012`, or `$1.0e-33` beyond 20 decimals), as the calculator page does, so only a true
+  zero reads `$0.0000`. Amounts under $0.00005 used to print as `$0.0000`.
+- The problems in a price table or usage file are listed up to 100, followed by one line such as
+  `and 40 more problems not listed`. All of them used to be printed and held in memory. Exit
+  codes are unchanged.
+
 ### Fixed
 - A `source_url` that cannot be parsed (for example `https://[::1`) ended every command in a
   traceback. So did a `threshold_tokens`, `provider`, or `model` written as an integer of
