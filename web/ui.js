@@ -99,7 +99,7 @@
   // ---- reading fields ----------------------------------------------------------------------
 
   // Returns { value } for a valid number, { missing: true } for an empty field, and
-  // { error: text } for text that is not a number.
+  // { error: text } for text that is not a number or is too small to hold.
   function readNumber(id) {
     // The fields are text fields: a number field drops a comma in some browsers and languages,
     // which turns 0,5 into 5. The same plain numbers are accepted as in the sensitivity boxes.
@@ -113,6 +113,7 @@
           : 'is not a number; write a decimal point, not a comma, and no thousands separators'
       };
     }
+    if (lostAsZero(text, value)) { return { error: TOO_SMALL }; }
     return { value: value };
   }
 

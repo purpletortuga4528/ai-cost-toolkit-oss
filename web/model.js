@@ -181,6 +181,13 @@ function requireApiPrice(inputs) {
   return api;
 }
 
+// Two costs per token within this relative distance are the same one: the arithmetic rounds in
+// binary, so two that are equal on paper can differ in their last digits (0.5076 dollars an hour
+// at 100 tokens per second comes out a hair above 1.41 dollars per million tokens).
+var ROUNDING = 1e-12;
+
+function sameCost(cost, apiPrice) { return Math.abs(cost - apiPrice) <= ROUNDING * apiPrice; }
+
 // Utilization at which a committed rental costs the same per token as an API price. At an hourly
 // rate of 0 there is none: it costs less at every u (belowAtEveryU), so utilization is null.
 // utilization above 1 is returned as computed but reachable is false: no use of the hardware
@@ -191,7 +198,8 @@ function committedBreakEven(inputs) {
   var api = requireApiPrice(inputs);
   var atFullUse = rentalCostAtFullUse(v);
   var below = v.hourlyRate === 0;
-  var utilization = below ? null : requireFiniteResult(atFullUse / api);
+  var utilization = null;
+  if (!below) { utilization = sameCost(atFullUse, api) ? 1 : requireFiniteResult(atFullUse / api); }
   return { label: 'committed', utilization: utilization, reachable: !below && utilization <= 1,
     belowAtEveryU: below };
 }
@@ -203,7 +211,8 @@ function committedBreakEven(inputs) {
 // where C and E are the capital and energy costs per million tokens at u = 1. With 'equalsU'
 // there is no break-even when the API price is at or below E (utilization is null). There is none
 // either when the part that scales with 1 / u is 0 (C, or C + E when always powered) and the
-// cost is below the API price at every u (utilization null, belowAtEveryU true). The
+// cost is below the API price at every u (utilization null, belowAtEveryU true). "At or below"
+// and "below" are judged to within ROUNDING, as is a break-even at exactly u = 1. The
 // choice of powered is required, because it is the assumption the paper says is never true
 // when set to p = u. The result is a floor, like every owned-hardware result.
 function ownedBreakEven(inputs) {
@@ -231,9 +240,13 @@ function ownedBreakEven(inputs) {
   // The cost is scaled / u + fixed.
   var scaled = inputs.powered === 'always' ? capital + energy : capital;
   var fixed = inputs.powered === 'always' ? 0 : energy;
-  var below = scaled === 0 && api > fixed;
-  var utilization = scaled > 0 && api > fixed ? scaled / (api - fixed) : null;
-  if (utilization !== null) { requireFiniteResult(utilization); }
+  // Whether the API price is above the part that does not fall with use, by more than rounding.
+  var above = api - fixed > ROUNDING * api;
+  var below = scaled === 0 && above;
+  var utilization = null;
+  if (scaled > 0 && above) {
+    utilization = sameCost(scaled + fixed, api) ? 1 : requireFiniteResult(scaled / (api - fixed));
+  }
   return {
     label: 'floor',
     powered: inputs.powered,
@@ -259,10 +272,16 @@ var MAX_SENSITIVITY_VALUES = 20;
 // 0x10 as 16, 0b11 as 3, and 0o7 as 7, which nobody means in these boxes.
 var PLAIN_NUMBER = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
 
+// A number written with a digit other than 0, such as 1e-400, that comes out as 0 was too small
+// to hold. Reading it as 0 would price something that was never typed.
+function lostAsZero(text, value) { return value === 0 && /[1-9]/.test(text.split(/[eE]/)[0]); }
+
+var TOO_SMALL = 'is too small for this page to hold; write 0 or a larger number';
+
 // Reads a comma-separated list typed or pasted into a sensitivity box. Returns
 // { values, truncated } (at most `max` numbers; truncated is true when more were left out) or
 // { error: text } for the first piece that is not a plain number (see PLAIN_NUMBER), or when
-// there is none. It stops reading after the first value past the limit, so a huge pasted list
+// there is none, or for a piece too small to hold. It stops reading after the first value past the limit, so a huge pasted list
 // costs one pass and no more.
 function parseValueList(text, max) {
   var limit = max === undefined ? MAX_SENSITIVITY_VALUES : max;
@@ -276,9 +295,9 @@ function parseValueList(text, max) {
     start = end + 1;
     if (piece === '') { continue; }
     var value = PLAIN_NUMBER.test(piece) ? Number(piece) : NaN;
-    if (!isFinite(value)) {
-      return { error: '"' + (piece.length > 30 ? piece.slice(0, 30) + '...' : piece) + '" is not a number' };
-    }
+    var shown = '"' + (piece.length > 30 ? piece.slice(0, 30) + '...' : piece) + '" ';
+    if (!isFinite(value)) { return { error: shown + 'is not a number' }; }
+    if (lostAsZero(piece, value)) { return { error: shown + TOO_SMALL }; }
     if (values.length === limit) { return { values: values, truncated: true }; }
     values.push(value + 0); // -0 becomes 0
   }

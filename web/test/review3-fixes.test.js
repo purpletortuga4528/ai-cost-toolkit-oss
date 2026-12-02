@@ -75,7 +75,6 @@ test('2: number fields are text fields, so the browser cannot silently drop a co
   for (const id of NUMBER_FIELDS) {
     const tag = new RegExp('<input\\b[^>]*\\bid="' + id + '"[^>]*>').exec(html)[0];
     assert.match(tag, /type="text"/, id);
-    assert.match(tag, /inputmode="(decimal|numeric)"/, id);
   }
 });
 

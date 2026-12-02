@@ -123,8 +123,14 @@ test('4: the strip does not call any preset current', () => {
 test('5: a typed -0 is shown as 0 everywhere', () => {
   const page = filled(Object.assign({}, OWNED, RENTAL, { 'o-tdp': '-0', 'o-price': '-0', 'o-tariff': '-0',
     'm-rate': '-0', 'c-rate': '-0', 'api-price': '1', 's-tariff': '-0', 's-years': '5' }));
+  // Each node's own text: run together, a cell that holds "-0" follows a letter or a digit.
+  const ownTexts = (node) => [node.ownText].concat(...node.children.map(ownTexts));
   for (const id of ['o-results', 's-results', 'm-results', 'c-results']) {
-    assert.ok(!/(^|[^0-9a-z.])-0|\$-|-\$/.test(page.text(id)), id + ': ' + page.text(id));
+    const texts = ownTexts(page.byId(id));
+    assert.ok(texts.length > 3, id);
+    for (const text of texts) {
+      assert.ok(!/(^|[^0-9a-z.])-0|\$-|-\$/.test(text), id + ': ' + text);
+    }
   }
   assert.ok(Object.is(model.parseValueList('-0, -0.0').values[0], 0));
 });

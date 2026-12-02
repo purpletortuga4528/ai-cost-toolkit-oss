@@ -25,10 +25,9 @@ from aicost.bandcost import (
     UsageError,
     UsageRecord,
     load_usage,
-    select_row,
     spend_by_band,
 )
-from aicost.bandcost.lookup import AMBIGUOUS, UNPRICED
+from aicost.bandcost.lookup import AMBIGUOUS, UNPRICED, Selector
 from aicost.core import (
     PriceRow,
     PriceTableError,
@@ -131,17 +130,25 @@ def _plural(count: int, word: str) -> str:
 # ---------------------------------------------------------------- matching
 
 
-def _touches(row: PriceRow, record: UsageRecord) -> bool:
-    """Same match rule as price selection: exact model, and provider when the record names one."""
-    return row.model == record.model and (record.provider is None or record.provider == row.provider)
-
-
-def _records_for(row: PriceRow, records: tuple[UsageRecord, ...]) -> list[UsageRecord]:
-    return [record for record in records if _touches(row, record)]
+# A record touches a row by the same rule as price selection: the exact model, and the provider
+# when the record names one. Both functions read the records once, however many rows there are.
 
 
 def _relevant_rows(rows: tuple[PriceRow, ...], records: tuple[UsageRecord, ...]) -> tuple[PriceRow, ...]:
-    return tuple(row for row in rows if _records_for(row, records))
+    """The rows that some record touches, in table order."""
+    touched = {(record.provider, record.model) for record in records}
+    return tuple(row for row in rows if (row.provider, row.model) in touched or (None, row.model) in touched)
+
+
+def _usage_totals(records: tuple[UsageRecord, ...]) -> dict[tuple[str | None, str], list[int]]:
+    """Requests, input tokens, and output tokens for each (provider or None, model)."""
+    totals: dict[tuple[str | None, str], list[int]] = {}
+    for record in records:
+        total = totals.setdefault((record.provider, record.model), [0, 0, 0])
+        total[0] += 1
+        total[1] += record.input_tokens
+        total[2] += record.output_tokens
+    return totals
 
 
 # ---------------------------------------------------------------- shared sections
@@ -257,13 +264,17 @@ def cmd_report(args: argparse.Namespace, rows: tuple[PriceRow, ...], records: tu
 # ---------------------------------------------------------------- schedule
 
 
-def _previous_row(row: PriceRow, rows: tuple[PriceRow, ...]) -> PriceRow | None:
-    earlier = [
-        other
-        for other in rows
-        if other.provider == row.provider and other.model == row.model and other.effective_from < row.effective_from
-    ]
-    return max(earlier, key=lambda other: other.effective_from, default=None)
+def _previous_rows(rows: tuple[PriceRow, ...]) -> dict[tuple[str, str, datetime.date], PriceRow]:
+    """For each row that replaces one, keyed by (provider, model, effective_from): the row of the
+    same provider and model with the next earlier date."""
+    latest: dict[tuple[str, str], PriceRow] = {}
+    previous = {}
+    for row in sorted(rows, key=lambda row: row.effective_from):
+        key = (row.provider, row.model)
+        if key in latest:
+            previous[(*key, row.effective_from)] = latest[key]
+        latest[key] = row
+    return previous
 
 
 def _percent_change(old: Decimal, new: Decimal) -> str:
@@ -286,8 +297,9 @@ def _not_matched(
     """The records that do not match one model in the table, on any date: `schedule` has to name
     them, or its answer reads as covering them."""
     report = SpendReport(pricing_date=today)
+    select = Selector(rows, today)
     for record in records:
-        reason = select_row(rows, record, today).reason
+        reason = select(record).reason
         if reason in (UNPRICED, AMBIGUOUS):
             report.unpriced.append(Unpriced(record=record, reason=reason))
     return report
@@ -313,11 +325,13 @@ def cmd_schedule(args: argparse.Namespace, rows: tuple[PriceRow, ...], records: 
             which = "the models it matched" if not_matched.unpriced else "these models"
             print(f"  none: no row in the price table takes effect after today for {which}.")
             print("  This lists only changes recorded in the table; it does not look anything up.")
+    previous = _previous_rows(rows)
+    totals = _usage_totals(records)
     for row in scheduled:
         days = (row.effective_from - args.today).days
         print()
         print(f"{row.effective_from}  {_label(row)}  (in {_plural(days, 'day')})")
-        before = _previous_row(row, rows)
+        before = previous.get((row.provider, row.model, row.effective_from))
         if before is None:
             print("  before: no earlier price row for this model in the table")
         else:
@@ -334,11 +348,12 @@ def cmd_schedule(args: argparse.Namespace, rows: tuple[PriceRow, ...], records: 
                 row.applies_to,
             ):
                 print("  the band rule itself changes; compare the two rows in the price table")
-        matched = _records_for(row, records)
+        unnamed = totals.get((None, row.model), [0, 0, 0])
+        named = totals.get((row.provider, row.model), [0, 0, 0])
+        requests, input_tokens, output_tokens = (a + b for a, b in zip(unnamed, named))
         print(
-            f"  your usage for this model: {_plural(len(matched), 'request')}, "
-            f"{sum(r.input_tokens for r in matched):,} input tokens, "
-            f"{sum(r.output_tokens for r in matched):,} output tokens"
+            f"  your usage for this model: {_plural(requests, 'request')}, "
+            f"{input_tokens:,} input tokens, {output_tokens:,} output tokens"
         )
         print(f"  source: {safe_text(row.source_url)} (checked {row.as_of}, tier {row.tier})")
     _print_unpriced(not_matched, "REQUESTS NOT MATCHED TO ONE MODEL IN THE TABLE")

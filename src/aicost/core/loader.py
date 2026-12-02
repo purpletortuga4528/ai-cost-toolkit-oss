@@ -18,6 +18,15 @@ from aicost.core.text import ECHO_LIMIT, safe_text
 MAX_DOTS_PER_LINE = 200
 
 
+def _toml_message(error: tomllib.TOMLDecodeError) -> str:
+    """The parser's message, which may quote a whole key, cut like any quoted value. The place it
+    ends with, such as "(at line 2, column 9)", is kept."""
+    message, found, place = str(error).rpartition(" (at ")
+    if not found:
+        return safe_text(error, ECHO_LIMIT)
+    return f"{safe_text(message, ECHO_LIMIT)} (at {safe_text(place, ECHO_LIMIT)}"
+
+
 def parse_price_table(text: str, today: datetime.date | None = None) -> tuple[PriceRow, ...]:
     """Parse and validate TOML text. Raises PriceTableError listing the problems found."""
     today = today or datetime.date.today()
@@ -30,7 +39,7 @@ def parse_price_table(text: str, today: datetime.date | None = None) -> tuple[Pr
     try:
         data = tomllib.loads(text, parse_float=Decimal)
     except tomllib.TOMLDecodeError as error:
-        raise PriceTableError([f"not valid TOML: {safe_text(error)}"]) from error
+        raise PriceTableError([f"not valid TOML: {_toml_message(error)}"]) from error
     except ValueError as error:
         # Not a TOMLDecodeError: tomllib refuses an integer of more than 4,300 digits this way.
         raise PriceTableError(

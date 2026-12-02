@@ -6,6 +6,9 @@ dates are YYYY-MM-DD. The layout follows the common "Keep a Changelog" conventio
 These changes are on the main branch only. Version 0.1.2 does not have them.
 
 ### Changed
+- Calculator page (`web/`, not in a release): the number fields and lists no longer ask a phone
+  for a decimal keypad, which may not be able to type a point, a space, or an `e`. The
+  accelerator count still asks for a number keypad.
 - `aicost schedule` prints how many requests were read and names those it cannot match to one
   model in the table, as `report` does. When none match, it says nothing was checked.
 - Calculator page (`web/`, not in a release): a preset's value in the sensitivity strip carries
@@ -26,6 +29,13 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
   codes are unchanged.
 
 ### Fixed
+- A TOML error could repeat a whole key from the price file, of any length. It now quotes at most
+  80 characters and keeps the line and column.
+- A large price table made the commands slow: matching took time that grew as rows times records.
+- Calculator page (`web/`, not in a release): an API price exactly equal to the cost at full use,
+  or to the energy cost, could be judged unequal through rounding; a nonzero number too small to
+  hold, such as `1e-400`, was read as 0 and is now refused.
+- Seed data tests failed on a computer whose date was before the newest price check.
 - `aicost schedule` left out models that are not in the price table without saying so, and could
   answer "none" for them.
 - A price table with a very long hexadecimal, octal, or binary rate, or a rate written with a very

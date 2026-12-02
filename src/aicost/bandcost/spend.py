@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from aicost.bandcost.arithmetic import price_request
-from aicost.bandcost.lookup import select_row
+from aicost.bandcost.lookup import Selector
 from aicost.bandcost.usage import UsageRecord
 from aicost.core import PriceRow
 from aicost.core.money import money_context
@@ -89,8 +89,9 @@ def _total_by_row(
 ) -> SpendReport:
     report = SpendReport(pricing_date=on)
     by_row: dict[tuple[str, str, datetime.date], BandSpend] = {}
+    select = Selector(rows, on)
     for record in records:
-        selection = select_row(rows, record, on)
+        selection = select(record)
         if selection.row is None:
             report.unpriced.append(Unpriced(record=record, reason=selection.reason))
             continue

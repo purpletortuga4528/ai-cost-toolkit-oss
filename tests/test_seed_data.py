@@ -33,11 +33,11 @@ class SeedData(unittest.TestCase):
         self.assertTrue(SEED.is_file(), f"{SEED} is missing")
 
     def test_seed_prices_validate(self):
-        rows = load_price_table(SEED)
+        rows = load_price_table(SEED, CHECKED)
         self.assertTrue(rows)
 
     def test_every_row_has_provenance(self):
-        for row in load_price_table(SEED):
+        for row in load_price_table(SEED, CHECKED):
             with self.subTest(row=(row.provider, row.model, row.effective_from)):
                 self.assertTrue(row.source_url.startswith("https://"))
                 self.assertLessEqual(row.as_of, CHECKED)
@@ -51,18 +51,18 @@ class SeedData(unittest.TestCase):
         self.assertEqual(stale_warnings(rows, CHECKED), [])
 
     def test_every_banded_row_records_how_the_band_applies(self):
-        for row in load_price_table(SEED):
+        for row in load_price_table(SEED, CHECKED):
             if row.threshold_tokens is not None:
                 with self.subTest(row=(row.provider, row.model)):
                     self.assertIn(row.applies_to, ("whole_request", "marginal"))
                     self.assertIn(row.boundary, ("at_or_below", "under"))
 
     def test_the_january_1_2027_gemini_flash_change_is_recorded(self):
-        rows = [r for r in load_price_table(SEED) if r.model == "gemini-3.8-flash"]
+        rows = [r for r in load_price_table(SEED, CHECKED) if r.model == "gemini-3.8-flash"]
         self.assertEqual(sorted(r.effective_from for r in rows)[-1], datetime.date(2027, 1, 1))
 
     def _row(self, provider, model, effective_from=None):
-        rows = [r for r in load_price_table(SEED) if (r.provider, r.model) == (provider, model)]
+        rows = [r for r in load_price_table(SEED, CHECKED) if (r.provider, r.model) == (provider, model)]
         if effective_from is not None:
             rows = [r for r in rows if r.effective_from == effective_from]
         self.assertEqual(len(rows), 1, f"expected one row for {provider} {model} {effective_from}")
@@ -70,7 +70,7 @@ class SeedData(unittest.TestCase):
 
     def test_every_row_was_read_on_the_check_day(self):
         """Except the closed promotional row, which keeps the day its rates were last read."""
-        for row in load_price_table(SEED):
+        for row in load_price_table(SEED, CHECKED):
             with self.subTest(row=(row.provider, row.model, row.effective_from)):
                 self.assertEqual(row.as_of, CLOSED_ROW_LAST_READ if is_closed(row) else CHECKED)
 
@@ -79,7 +79,7 @@ class SeedData(unittest.TestCase):
         cloud.google.com/model-garden/pricing; no row or note may point at the old addresses."""
         old = ("https://ai.google.dev/gemini-api/docs/pricing",
                "https://cloud.google.com/vertex-ai/generative-ai/pricing")  # fmt: skip
-        google = [r for r in load_price_table(SEED) if r.provider == "google"]
+        google = [r for r in load_price_table(SEED, CHECKED) if r.provider == "google"]
         self.assertEqual(len(google), 10)
         for row in google:
             with self.subTest(row=(row.model, row.effective_from)):
@@ -101,7 +101,7 @@ class SeedData(unittest.TestCase):
         2027-01-01: 300000*1.5/1e6 + 1000*7.5/1e6 = 0.45 + 0.0075 = 0.4575.
         """
         rows = sorted(
-            (r for r in load_price_table(SEED) if r.model == "gemini-2.5-pro"),
+            (r for r in load_price_table(SEED, CHECKED) if r.model == "gemini-2.5-pro"),
             key=lambda r: r.effective_from,
         )
         self.assertEqual(
@@ -124,7 +124,7 @@ class SeedData(unittest.TestCase):
 
     def test_gemini_2_5_pro_step_matches_the_flash_rows(self):
         """The two new rows mirror the gemini-3.8-flash rows from the same dates."""
-        flash = {r.effective_from: r for r in load_price_table(SEED) if r.model == "gemini-3.8-flash"}
+        flash = {r.effective_from: r for r in load_price_table(SEED, CHECKED) if r.model == "gemini-3.8-flash"}
         for day in (datetime.date(2026, 12, 1), datetime.date(2027, 1, 1)):
             pro = self._row("google", "gemini-2.5-pro", day)
             # Flash has no row on 2026-12-01; its 2026-10-31 row (0.75 and 3.75) is in force then.
@@ -134,7 +134,7 @@ class SeedData(unittest.TestCase):
 
     def _sol_rows(self):
         rows = sorted(
-            (r for r in load_price_table(SEED) if r.model == "gpt-5.6-sol"),
+            (r for r in load_price_table(SEED, CHECKED) if r.model == "gpt-5.6-sol"),
             key=lambda r: r.effective_from,
         )
         self.assertEqual(
@@ -195,7 +195,7 @@ class SeedData(unittest.TestCase):
 
     def test_the_rows_replaced_by_2027_01_04(self):
         """Five Google rows and the closed gpt-5.6-sol row have a later row in force by then."""
-        rows = load_price_table(SEED)
+        rows = load_price_table(SEED, CHECKED)
         kept = rows_not_replaced(rows, datetime.date(2027, 1, 4))
         replaced = sorted((r.provider, r.model, r.effective_from) for r in rows if r not in kept)
         self.assertEqual(
@@ -216,7 +216,7 @@ class SeedData(unittest.TestCase):
         self.assertEqual(len(stale_warnings((new,), datetime.date(2027, 1, 1))), 1)
 
     def test_every_row_has_the_30_day_shelf_life(self):
-        for row in load_price_table(SEED):
+        for row in load_price_table(SEED, CHECKED):
             with self.subTest(row=(row.provider, row.model, row.effective_from)):
                 self.assertEqual(row.shelf_life_days, 30)
 
@@ -231,7 +231,7 @@ class SeedData(unittest.TestCase):
             "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4",
         )  # fmt: skip
         for model in models:
-            rows = [r for r in load_price_table(SEED) if (r.provider, r.model) == ("openai", model)]
+            rows = [r for r in load_price_table(SEED, CHECKED) if (r.provider, r.model) == ("openai", model)]
             self.assertEqual(len(rows), 2 if model == "gpt-5.6-sol" else 1, model)
             for row in rows:
                 with self.subTest(model=model, effective_from=row.effective_from):
@@ -288,7 +288,7 @@ class SeedData(unittest.TestCase):
         self.assertEqual(stale_warnings(tuple(rows), CHECKED), [])
 
     def test_the_other_banded_and_flash_rows_stay_tier_a(self):
-        for row in load_price_table(SEED):
+        for row in load_price_table(SEED, CHECKED):
             if row.model not in ("gemini-3.1-pro-preview", "gemini-2.5-pro"):
                 with self.subTest(row=(row.provider, row.model, row.effective_from)):
                     self.assertEqual(row.tier, "A")
