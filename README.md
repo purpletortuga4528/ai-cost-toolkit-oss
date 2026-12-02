@@ -1,6 +1,6 @@
 # AI Cost Toolkit
 
-A command-line tool that reads your own API usage export and shows what share of your spend sits above each provider's long-context price threshold, which of your models have a scheduled price change, and what the same usage would cost on a future date. Version 0.1.2 is tagged as v0.1.2; the main branch may be ahead of it.
+A command-line tool that reads your own API usage export and shows what share of your spend sits above each provider's long-context price threshold, which of your models have a scheduled price change, and what the same usage would cost on a future date. Version 0.1.2 is tagged as v0.1.2. The main branch also holds fixes that are in no release yet; they are listed under Unreleased in [CHANGELOG.md](CHANGELOG.md).
 
 The `web/` folder holds a self-host versus API cost calculator planned for a later release. It is work in progress: it is not part of any released version, it has not been released, and it has not been tested with a screen reader.
 
@@ -87,9 +87,9 @@ Price table format: `schema_version = 1` (the whole number 1; `1.0` and `true` a
 | --- | --- |
 | `provider`, `model` | Required text, with no space or other whitespace at the start or end (your usage file's values are trimmed, so a row with trailing spaces could never match). |
 | `effective_from` | Required TOML date. |
-| `input_per_mtok`, `output_per_mtok` | Required, US dollars per million tokens: 0, or at least 0.000001 and at most 1,000,000. The rates at or below the threshold, or the only band. |
-| `threshold_tokens`, `boundary`, `applies_to`, `input_per_mtok_above`, `output_per_mtok_above` | All present (two bands) or all absent (one band). `boundary` is `at_or_below` or `under`; `applies_to` is `whole_request` or `marginal`. The count compared with the threshold is the request's input tokens. |
-| `source_url`, `as_of`, `tier` | Required. `as_of` is the date you read the source and may not be in the future. `tier` is `A`, `B`, or `C`; `C` produces a warning. |
+| `input_per_mtok`, `output_per_mtok` | Required, US dollars per million tokens: 0, or at least 0.000001 and at most 1,000,000, with at most 28 significant digits. The rates at or below the threshold, or the only band. Money is calculated exactly and rounded only for display. |
+| `threshold_tokens`, `boundary`, `applies_to`, `input_per_mtok_above`, `output_per_mtok_above` | All present (two bands) or all absent (one band). `boundary` is `at_or_below` or `under`; `applies_to` is `whole_request` or `marginal`. The count compared with the threshold is the request's input tokens. `threshold_tokens` is a positive whole number of at most 1,000,000,000,000,000. The `_above` rates follow the same limits as the lower-band rates. |
+| `source_url`, `as_of`, `tier` | Required. `source_url` is an http or https URL. `as_of` is the date you read the source and may not be in the future. `tier` is `A`, `B`, or `C`; `C` produces a warning. |
 | `shelf_life_days` | Optional, 30 by default. A row is stale when today minus `as_of` is greater than this. A stale row raises no warning once a later row for the same provider and model has taken effect, except in `reprice` when it prices the `--on` date. |
 | `notes` | Optional text. |
 

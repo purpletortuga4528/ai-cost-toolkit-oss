@@ -13,6 +13,7 @@ import csv
 import io
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -142,7 +143,8 @@ def parse_usage_csv(text: str) -> tuple[UsageRecord, ...]:
     names = [name.strip() for name in header]
     # A repeated or blank-named extra column is ignored like any other extra column. A repeated
     # required column or provider is refused, because it is unclear which one to read.
-    for name in sorted({n for n in names if n in _NAMED_FIELDS and names.count(n) > 1}):
+    counts = Counter(names)  # one pass: a header may hold very many columns
+    for name in sorted(n for n in _NAMED_FIELDS if counts[n] > 1):
         problems.append(f"header: duplicate column {name!r}")
     for name in REQUIRED_FIELDS:
         if name not in names:

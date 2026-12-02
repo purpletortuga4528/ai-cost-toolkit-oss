@@ -28,6 +28,12 @@ MAX_RATE_PER_MTOK = Decimal(1_000_000)
 # floor a rate such as 1e-999999 is "finite and not negative" and later overflows the percent
 # change in `schedule`, or prints a rate of a million digits.
 MIN_NONZERO_RATE_PER_MTOK = Decimal("0.000001")
+# The most significant digits a rate may have (trailing zeros do not count). It is what
+# core.money's precision is sized for; a real price has fewer than ten.
+MAX_RATE_DIGITS = 28
+# The highest threshold, the same as the most one token count may hold: a higher one could never
+# be crossed, and an integer of thousands of digits cannot even be printed.
+MAX_THRESHOLD_TOKENS = 10**15
 
 _REQUIRED = (
     "provider",
@@ -97,7 +103,8 @@ def _is_date(value: Any) -> bool:
 
 def _rate(value: Any, name: str, problems: list[str], where: str) -> Decimal | None:
     """Accept an int or Decimal that is finite, not negative, zero or at least
-    MIN_NONZERO_RATE_PER_MTOK, and at most MAX_RATE_PER_MTOK.
+    MIN_NONZERO_RATE_PER_MTOK, at most MAX_RATE_PER_MTOK, and of at most MAX_RATE_DIGITS
+    significant digits. Zero comes back as Decimal(0), without a sign or an exponent.
 
     A float is rejected: the loader parses TOML floats as Decimal, so a float here
     means the caller bypassed that and the value may already be inexact.
@@ -112,12 +119,25 @@ def _rate(value: Any, name: str, problems: list[str], where: str) -> Decimal | N
     if rate > MAX_RATE_PER_MTOK:
         problems.append(f"{where}: {name} must be at most {MAX_RATE_PER_MTOK:,} dollars per million tokens")
         return None
-    if rate != 0 and rate < MIN_NONZERO_RATE_PER_MTOK:
+    if rate == 0:
+        return Decimal(0)  # -0.0 would print as "-0.00"
+    if rate < MIN_NONZERO_RATE_PER_MTOK:
         problems.append(
             f"{where}: {name} must be 0 or at least {MIN_NONZERO_RATE_PER_MTOK:f} dollars per million tokens"
         )
         return None
+    if len("".join(map(str, rate.as_tuple().digits)).rstrip("0")) > MAX_RATE_DIGITS:
+        problems.append(f"{where}: {name} must have at most {MAX_RATE_DIGITS} significant digits")
+        return None
     return rate
+
+
+def _label_part(value: Any) -> str:
+    """A provider or model for a problem's label. Anything but text is named by its type: printing
+    it could fail (an integer of thousands of digits, or a very deeply nested table)."""
+    if value is None or isinstance(value, str):
+        return safe_text(value, ECHO_LIMIT)
+    return f"<{type(value).__name__}>"
 
 
 def _text(value: Any, name: str, problems: list[str], where: str) -> str | None:
@@ -146,7 +166,7 @@ def validate_row(raw: Any, index: int, today: datetime.date, problems: list[str]
     if not isinstance(raw, dict):
         problems.append(f"{where}: must be a table")
         return None
-    label = f"{safe_text(raw.get('provider'), ECHO_LIMIT)}/{safe_text(raw.get('model'), ECHO_LIMIT)}"
+    label = f"{_label_part(raw.get('provider'))}/{_label_part(raw.get('model'))}"
     where = f"row {index} ({label})"
     start = len(problems)
 
@@ -177,9 +197,13 @@ def validate_row(raw: Any, index: int, today: datetime.date, problems: list[str]
     if "source_url" in raw:
         source_url = _text(raw["source_url"], "source_url", problems, where)
         if source_url is not None:
-            parts = urlsplit(source_url)
-            if parts.scheme not in ("http", "https") or not parts.netloc:
-                problems.append(f"{where}: source_url must be an http or https URL")
+            try:
+                parts = urlsplit(source_url)
+            except ValueError:  # an unmatched "[" and some non-ASCII host characters
+                problems.append(f"{where}: source_url is not a valid URL")
+            else:
+                if parts.scheme not in ("http", "https") or not parts.netloc:
+                    problems.append(f"{where}: source_url must be an http or https URL")
 
     tier = raw.get("tier")
     if "tier" in raw:
@@ -210,6 +234,8 @@ def validate_row(raw: Any, index: int, today: datetime.date, problems: list[str]
     elif present:
         if not _is_int(threshold) or threshold <= 0:
             problems.append(f"{where}: threshold_tokens must be a positive integer")
+        elif threshold > MAX_THRESHOLD_TOKENS:
+            problems.append(f"{where}: threshold_tokens must be at most {MAX_THRESHOLD_TOKENS:,}")
         if boundary not in BOUNDARY_RULES:
             problems.append(f"{where}: boundary must be one of {', '.join(BOUNDARY_RULES)}")
         if applies_to not in APPLIES_TO:

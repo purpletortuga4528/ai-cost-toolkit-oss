@@ -3,7 +3,23 @@ All notable changes are listed here, newest first. Versions follow semantic vers
 dates are YYYY-MM-DD. The layout follows the common "Keep a Changelog" convention.
 
 ## [Unreleased]
+These changes are on the main branch only. Version 0.1.2 does not have them.
+
 ### Fixed
+- A `source_url` that cannot be parsed (for example `https://[::1`) ended every command in a
+  traceback. So did a `threshold_tokens`, `provider`, or `model` written as an integer of
+  thousands of digits, and a `provider` made of thousands of dotted keys. Each is now a reported
+  problem. `threshold_tokens` may be at most 1,000,000,000,000,000.
+- Money was calculated with 28 significant digits, so a rate with very many digits could be
+  rounded without notice. It is now exact, and a rate may have at most 28 significant digits.
+- A zero rate written as `-0.0` printed as `$-0.00`.
+- A CSV header with a required column repeated tens of thousands of times took many seconds to
+  refuse.
+- Calculator page (`web/`, not in a release): a ratio under 0.01 is no longer shown as 0.00, a
+  count between 0 and 1 reads "under 1", figures of a quadrillion or more (counts from a
+  quintillion) are shown in exponent form, a needed utilization just above 1 no longer reads
+  "u = 1.000, above 1", and a huge rental cost is no longer reported as an API price that is
+  too small.
 - A rate may be 0 or at least 0.000001 dollars per million tokens (it was any finite number
   from 0 to 1,000,000). A rate such as `1e-999999` used to pass validation and then made
   `schedule` fail with a traceback after printing about a megabyte, or made `report` print a
@@ -28,6 +44,7 @@ dates are YYYY-MM-DD. The layout follows the common "Keep a Changelog" conventio
   too, and later changes to the system setting were ignored (`display.js` copied from the shared
   template, SHA-256 starting 5ac8d6ea0d9d).
 
+## [0.1.2] - 2026-12-01
 ### Changed
 - A price row that a later row for the same provider and model has replaced by the date in use
   no longer raises a stale warning. In `reprice`, the row that prices the `--on` date still

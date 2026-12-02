@@ -29,18 +29,27 @@
 
   // ---- number formatting -------------------------------------------------------------------
 
+  // From these sizes up a figure is shown in exponent form with three significant digits (such as
+  // 2.78e+21). toFixed and toLocaleString would write out every digit, a long string that reads as
+  // precision the figures do not have.
+  var BIG_AMOUNT = 1e15;  // one quadrillion: dollars, ratios, and utilizations
+  var BIG_COUNT = 1e18;   // tokens and kWh, which reach 1e15 for a large fleet
+
   // Two decimals from $1, four below it. A nonzero amount under $0.0001 would print as $0.0000, so
   // it gets two significant digits instead (0.000010), or exponent form when that needs more than
   // 20 decimals.
   function dollars(value) {
     var size = Math.abs(value);
+    if (size >= BIG_AMOUNT) { return '$' + value.toExponential(2); }
     if (size >= 1) { return '$' + value.toFixed(2); }
     if (size >= 0.0001 || size === 0) { return '$' + value.toFixed(4); }
     var digits = 1 - Math.floor(Math.log10(size));
     return digits <= 20 ? '$' + value.toFixed(digits) : '$' + value.toExponential(1);
   }
 
-  function plain(value, digits) { return value.toFixed(digits); }
+  function plain(value, digits) {
+    return Math.abs(value) >= BIG_AMOUNT ? value.toExponential(2) : value.toFixed(digits);
+  }
 
   // 'u = 0.123', or 'u < 0.001' for a smaller utilization, which three decimals would print as 0.000
   // (and u = 0 is not a valid input).
@@ -48,7 +57,15 @@
     return value < 0.001 ? 'u < 0.001' : 'u = ' + plain(value, 3);
   }
 
+  // A needed utilization above 1. Just above it, three decimals would print "1.000, above 1".
+  function neededAboveOne(value) {
+    return Number(value.toFixed(3)) > 1 ? 'u = ' + plain(value, 3) + ', above 1' : 'u slightly above 1';
+  }
+
+  // A count (tokens, kWh) as a whole number. A count between 0 and 1 would round to 0 or 1.
   function grouped(value) {
+    if (Math.abs(value) >= BIG_COUNT) { return value.toExponential(2); }
+    if (value > 0 && value < 1) { return 'under 1'; }
     return Math.round(value).toLocaleString('en-US');
   }
 
@@ -148,12 +165,29 @@
     }
   }
 
-  // The metered cost as a multiple of the API price, as text. A multiple that is not finite or
-  // too large for toFixed (1e21) is not shown as a number.
+  // The metered cost as a multiple of the API price, as text, or null when the multiple is beyond
+  // what a number can hold. Below 0.01 two decimals would print 0.00, so it keeps two significant
+  // digits.
   function ratioText(cost, api) {
     var ratio = cost / api;
-    if (!isFinite(ratio) || ratio >= 1e21) { return null; }
+    if (!isFinite(ratio)) { return null; }
+    if (ratio > 0 && ratio < 0.01) { return ratio.toPrecision(2); }
     return plain(ratio, 2);
+  }
+
+  // Why a ratio could not be calculated: the rental cost is huge, the API price is tiny, or both.
+  function noRatioReason(cost, api) {
+    var entered = 'API price you entered (' + api + ' per million output tokens)';
+    var rental = 'rental cost per million output tokens (' + dollars(cost) + ')';
+    var hugeCost = cost >= BIG_AMOUNT;
+    var tinyPrice = api < 1e-6;
+    if (hugeCost && tinyPrice) {
+      return 'The ' + rental + ' is too large and the ' + entered + ' too small to compare';
+    }
+    if (hugeCost) {
+      return 'The ' + rental + ' is too large to compare with the API price';
+    }
+    return 'The ' + entered + ' is too small to compare with';
   }
 
   function apiPrice() {
@@ -405,7 +439,7 @@
           } else if (be.reachable) {
             text = utilizationText(be.utilization);
           } else {
-            text = 'not reachable: would need u = ' + plain(be.utilization, 3) + ', above 1';
+            text = 'not reachable: would need ' + neededAboveOne(be.utilization);
           }
           rows.push([pair[0], text]);
         });
@@ -498,8 +532,8 @@
     if (api !== null) {
       var times = ratioText(result.costPerMtok, api);
       if (times === null) {
-        out.appendChild(el('p', 'The API price you entered (' + api + ' per million output tokens) is too small to ' +
-          'compare with: the ratio is too large to show. A metered rental has no break-even utilization.'));
+        out.appendChild(el('p', noRatioReason(result.costPerMtok, api) +
+          ': the ratio is too large to show. A metered rental has no break-even utilization.'));
       } else {
         out.appendChild(el('p', 'This is ' + times + ' times the API price you entered (' +
           dollars(api) + ' per million output tokens). A metered rental has no break-even utilization.'));
@@ -541,8 +575,8 @@
       if (be !== null) {
         var text = be.reachable
           ? 'Break-even utilization against ' + dollars(api) + ': ' + utilizationText(be.utilization) + '.'
-          : 'Break-even against ' + dollars(api) + ' is not reachable: it would need u = ' +
-            plain(be.utilization, 3) + ', above 1, so a fully used committed rental still costs more than the API price.';
+          : 'Break-even against ' + dollars(api) + ' is not reachable: it would need ' +
+            neededAboveOne(be.utilization) + ', so a fully used committed rental still costs more than the API price.';
         out.appendChild(el('p', text));
       }
     } else {

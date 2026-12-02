@@ -10,6 +10,7 @@ from aicost.bandcost.arithmetic import price_request
 from aicost.bandcost.lookup import select_row
 from aicost.bandcost.usage import UsageRecord
 from aicost.core import PriceRow
+from aicost.core.money import money_context
 
 
 @dataclass(slots=True, kw_only=True)
@@ -30,7 +31,8 @@ class BandSpend:
     @property
     def gap(self) -> Decimal:
         """Banded cost minus the cost at the headline (lower band) rate."""
-        return self.banded_cost - self.headline_cost
+        with money_context():
+            return self.banded_cost - self.headline_cost
 
     @property
     def share_above(self) -> Decimal | None:
@@ -57,15 +59,18 @@ class SpendReport:
 
     @property
     def banded_cost(self) -> Decimal:
-        return sum((g.banded_cost for g in self.groups), Decimal(0))
+        with money_context():
+            return sum((g.banded_cost for g in self.groups), Decimal(0))
 
     @property
     def headline_cost(self) -> Decimal:
-        return sum((g.headline_cost for g in self.groups), Decimal(0))
+        with money_context():
+            return sum((g.headline_cost for g in self.groups), Decimal(0))
 
     @property
     def gap(self) -> Decimal:
-        return self.banded_cost - self.headline_cost
+        with money_context():
+            return self.banded_cost - self.headline_cost
 
 
 def spend_by_band(
@@ -75,6 +80,13 @@ def spend_by_band(
 
     Records that cannot be priced are listed in `unpriced` with a reason, never dropped.
     """
+    with money_context():
+        return _total_by_row(records, rows, on)
+
+
+def _total_by_row(
+    records: tuple[UsageRecord, ...], rows: tuple[PriceRow, ...], on: datetime.date
+) -> SpendReport:
     report = SpendReport(pricing_date=on)
     by_row: dict[tuple[str, str, datetime.date], BandSpend] = {}
     for record in records:

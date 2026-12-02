@@ -35,6 +35,7 @@ from aicost.core import (
     stale_warnings,
     tier_warnings,
 )
+from aicost.core.money import money_context
 
 BUNDLED_PRICES_NAME = "bundled seed prices (aicost/data/prices.toml)"
 EXIT_INPUT_ERROR = 1
@@ -434,7 +435,8 @@ def main(argv: list[str] | None = None) -> int:
         return _input_error(args.usage, error.problems)
     except OSError as error:
         return _input_error(args.usage, [error.strerror or str(error)])
-    return args.func(args, rows, records)
+    with money_context():  # the commands add and subtract money too
+        return args.func(args, rows, records)
 
 
 def _future_hint(problems: list[str], today: datetime.date) -> list[str]:
