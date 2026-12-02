@@ -415,7 +415,7 @@ test('display.js uses no network or dynamic-code API and stores only the key "di
   const uses = source.match(/localStorage[^;]*/g) || [];
   assert.strictEqual(uses.length, 2, 'expected one read and one write of localStorage');
   for (const use of uses) {
-    assert.match(use, /^localStorage\.(getItem\(KEY\)|setItem\(KEY, JSON\.stringify\(state\)\))/, 'unexpected use: ' + use);
+    assert.match(use, /^localStorage\.(getItem\(KEY\)|setItem\(KEY, JSON\.stringify\(chosen\)\))/, 'unexpected use: ' + use);
   }
 });
 

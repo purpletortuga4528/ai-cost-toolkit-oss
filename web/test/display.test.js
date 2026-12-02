@@ -94,20 +94,40 @@ test('contrast follows the system more-contrast setting on a first visit', () =>
   assert.strictEqual(page.calls.set, 0);
 });
 
-test('a click sets the attribute, moves aria-pressed, and stores all three choices under one key', () => {
+test('a click sets the attribute, moves aria-pressed, and stores only the choices made, under one key', () => {
   const page = run();
   const dark = page.buttons.filter((b) => b.dataset.value === 'dark')[0];
   page.click(dark);
   assert.strictEqual(page.root.attrs['data-theme'], 'dark');
   assert.deepStrictEqual(page.pressed().sort(), ['contrast=standard', 'font=standard', 'theme=dark']);
   assert.deepStrictEqual(Object.keys(page.store), ['display-options']);
-  assert.deepStrictEqual(JSON.parse(page.store['display-options']),
-    { theme: 'dark', font: 'standard', contrast: 'standard' });
+  assert.deepStrictEqual(JSON.parse(page.store['display-options']), { theme: 'dark' });
   const atkinson = page.buttons.filter((b) => b.dataset.value === 'atkinson')[0];
   page.click(atkinson);
   assert.strictEqual(page.root.attrs['data-font'], 'atkinson');
-  assert.deepStrictEqual(JSON.parse(page.store['display-options']),
-    { theme: 'dark', font: 'atkinson', contrast: 'standard' });
+  assert.deepStrictEqual(JSON.parse(page.store['display-options']), { theme: 'dark', font: 'atkinson' });
+});
+
+// Code review 1 (2026-12-02), S8: the first click used to store all three settings, including the
+// contrast taken from the system's more-contrast setting, so a reader who never chose high contrast
+// had it saved, and later changes to the system setting were ignored.
+test('S8: a reader whose system asks for more contrast who clicks Dark stores only the theme', () => {
+  const page = run({ moreContrast: true });
+  assert.strictEqual(page.root.attrs['data-contrast'], 'high');
+  page.click(page.buttons.filter((b) => b.dataset.value === 'dark')[0]);
+  assert.deepStrictEqual(JSON.parse(page.store['display-options']), { theme: 'dark' });
+  // Next visit, with the system setting now off: contrast follows the system, the theme stays.
+  const later = run({ moreContrast: false, storage: page.store['display-options'] });
+  assert.strictEqual(later.root.attrs['data-theme'], 'dark');
+  assert.strictEqual(later.root.attrs['data-contrast'], 'standard');
+});
+
+test('S8: a contrast the reader picked is stored and then beats the system setting', () => {
+  const page = run({ moreContrast: true });
+  page.click(page.buttons.filter((b) => b.dataset.value === 'standard' && b.dataset.displayOption === 'contrast')[0]);
+  assert.deepStrictEqual(JSON.parse(page.store['display-options']), { contrast: 'standard' });
+  const later = run({ moreContrast: true, storage: page.store['display-options'] });
+  assert.strictEqual(later.root.attrs['data-contrast'], 'standard');
 });
 
 test('a click on something inside a button counts as a click on the button', () => {
@@ -188,8 +208,7 @@ test('run in the head: a click after the page is parsed still works and is remem
   page.domReady();
   page.click(page.buttons.filter((b) => b.dataset.value === 'light')[0]);
   assert.strictEqual(page.root.attrs['data-theme'], 'light');
-  assert.deepStrictEqual(JSON.parse(page.store['display-options']),
-    { theme: 'light', font: 'standard', contrast: 'standard' });
+  assert.deepStrictEqual(JSON.parse(page.store['display-options']), { theme: 'light' });
 });
 
 test('run in the head with storage blocked: the defaults apply and the page still starts', () => {

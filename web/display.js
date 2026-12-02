@@ -19,10 +19,14 @@
     contrast: (window.matchMedia && window.matchMedia('(prefers-contrast: more)').matches) ? 'high' : 'standard'
   };
 
+  // Only what the reader picked is stored. A choice never made (for example contrast, which starts from the
+  // system's more-contrast setting) stays unstored, so the system keeps deciding it on every visit.
+  var chosen = {};
+
   try {
     var saved = JSON.parse(window.localStorage.getItem(KEY) || '{}');
     Object.keys(allowed).forEach(function (k) {
-      if (allowed[k].indexOf(saved[k]) !== -1) { state[k] = saved[k]; }
+      if (allowed[k].indexOf(saved[k]) !== -1) { state[k] = saved[k]; chosen[k] = saved[k]; }
     });
   } catch (e) { /* storage blocked or unreadable: keep the defaults */ }
 
@@ -37,8 +41,9 @@
     var b = e.target.closest && e.target.closest('[data-display-option]');
     if (!b || !allowed[b.dataset.displayOption] || allowed[b.dataset.displayOption].indexOf(b.dataset.value) === -1) { return; }
     state[b.dataset.displayOption] = b.dataset.value;
+    chosen[b.dataset.displayOption] = b.dataset.value;
     apply();
-    try { window.localStorage.setItem(KEY, JSON.stringify(state)); } catch (err) { /* not remembered */ }
+    try { window.localStorage.setItem(KEY, JSON.stringify(chosen)); } catch (err) { /* not remembered */ }
   });
 
   apply();

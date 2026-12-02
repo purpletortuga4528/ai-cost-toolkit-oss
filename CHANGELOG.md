@@ -23,6 +23,10 @@ dates are YYYY-MM-DD. The layout follows the common "Keep a Changelog" conventio
   $0.0000; the sensitivity boxes accept only plain decimal and exponent numbers (`0x10` is no
   longer read as 16) and warn when a comma between digits with no space may be a decimal comma
   (`0,0917` reads as two values).
+- Calculator page (`web/`): the display options now store only the choices the reader made. A
+  reader whose system asks for more contrast who clicked Dark used to have high contrast saved
+  too, and later changes to the system setting were ignored (`display.js` copied from the shared
+  template, SHA-256 starting 5ac8d6ea0d9d).
 
 ### Changed
 - A price row that a later row for the same provider and model has replaced by the date in use
