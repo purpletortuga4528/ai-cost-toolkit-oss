@@ -181,15 +181,19 @@ function requireApiPrice(inputs) {
   return api;
 }
 
-// Utilization at which a committed rental costs the same per token as an API price.
+// Utilization at which a committed rental costs the same per token as an API price. At an hourly
+// rate of 0 there is none: it costs less at every u (belowAtEveryU), so utilization is null.
 // utilization above 1 is returned as computed but reachable is false: no use of the hardware
 // can bring the committed cost down to the API price. Metered rental has no break-even
 // utilization, because its cost does not depend on utilization.
 function committedBreakEven(inputs) {
   var v = validateRentalInputs(inputs);
   var api = requireApiPrice(inputs);
-  var utilization = requireFiniteResult(rentalCostAtFullUse(v) / api);
-  return { label: 'committed', utilization: utilization, reachable: utilization <= 1 };
+  var atFullUse = rentalCostAtFullUse(v);
+  var below = v.hourlyRate === 0;
+  var utilization = below ? null : requireFiniteResult(atFullUse / api);
+  return { label: 'committed', utilization: utilization, reachable: !below && utilization <= 1,
+    belowAtEveryU: below };
 }
 
 // Utilization at which owned hardware costs the same per million tokens as an API price. Takes
@@ -197,7 +201,9 @@ function committedBreakEven(inputs) {
 //   'always'   p = 1, powered all year:            cost(u) = (C + E) / u
 //   'equalsU'  p = u, powered only while producing: cost(u) = C / u + E
 // where C and E are the capital and energy costs per million tokens at u = 1. With 'equalsU'
-// there is no break-even when the API price is at or below E (utilization is null). The
+// there is no break-even when the API price is at or below E (utilization is null). There is none
+// either when the part that scales with 1 / u is 0 (C, or C + E when always powered) and the
+// cost is below the API price at every u (utilization null, belowAtEveryU true). The
 // choice of powered is required, because it is the assumption the paper says is never true
 // when set to p = u. The result is a floor, like every owned-hardware result.
 function ownedBreakEven(inputs) {
@@ -219,23 +225,21 @@ function ownedBreakEven(inputs) {
   atFullUse.u = 1;
   atFullUse.p = 1;
   var full = ownedCost(atFullUse);
-  var capital = requireFiniteResult(1e6 * full.capitalPerYear / full.tokensPerYear);
-  var energy = requireFiniteResult(1e6 * full.energyCostPerYear / full.tokensPerYear);
+  var capital = requireKept(1e6 * full.capitalPerYear / full.tokensPerYear, full.capitalPerYear > 0);
+  var energy = requireKept(1e6 * full.energyCostPerYear / full.tokensPerYear, full.energyCostPerYear > 0);
 
-  var utilization;
-  if (inputs.powered === 'always') {
-    utilization = (capital + energy) / api;
-  } else if (api > energy) {
-    utilization = capital / (api - energy);
-  } else {
-    utilization = null;
-  }
+  // The cost is scaled / u + fixed.
+  var scaled = inputs.powered === 'always' ? capital + energy : capital;
+  var fixed = inputs.powered === 'always' ? 0 : energy;
+  var below = scaled === 0 && api > fixed;
+  var utilization = scaled > 0 && api > fixed ? scaled / (api - fixed) : null;
   if (utilization !== null) { requireFiniteResult(utilization); }
   return {
     label: 'floor',
     powered: inputs.powered,
     utilization: utilization,
-    reachable: utilization !== null && utilization <= 1
+    reachable: utilization !== null && utilization <= 1,
+    belowAtEveryU: below
   };
 }
 
@@ -276,7 +280,7 @@ function parseValueList(text, max) {
       return { error: '"' + (piece.length > 30 ? piece.slice(0, 30) + '...' : piece) + '" is not a number' };
     }
     if (values.length === limit) { return { values: values, truncated: true }; }
-    values.push(value);
+    values.push(value + 0); // -0 becomes 0
   }
   if (values.length === 0) { return { error: 'enter at least one value' }; }
   return { values: values, truncated: false };

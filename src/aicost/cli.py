@@ -21,11 +21,14 @@ from pathlib import Path
 from aicost.bandcost import (
     BandSpend,
     SpendReport,
+    Unpriced,
     UsageError,
     UsageRecord,
     load_usage,
+    select_row,
     spend_by_band,
 )
+from aicost.bandcost.lookup import AMBIGUOUS, UNPRICED
 from aicost.core import (
     PriceRow,
     PriceTableError,
@@ -277,19 +280,39 @@ def _change(old: Decimal, new: Decimal) -> str:
     return _percent_change(old, new)
 
 
+def _not_matched(
+    rows: tuple[PriceRow, ...], records: tuple[UsageRecord, ...], today: datetime.date
+) -> SpendReport:
+    """The records that do not match one model in the table, on any date: `schedule` has to name
+    them, or its answer reads as covering them."""
+    report = SpendReport(pricing_date=today)
+    for record in records:
+        reason = select_row(rows, record, today).reason
+        if reason in (UNPRICED, AMBIGUOUS):
+            report.unpriced.append(Unpriced(record=record, reason=reason))
+    return report
+
+
 def cmd_schedule(args: argparse.Namespace, rows: tuple[PriceRow, ...], records: tuple[UsageRecord, ...]) -> int:
+    not_matched = _not_matched(rows, records, args.today)
     scheduled = sorted(
         (row for row in _relevant_rows(rows, records) if row.effective_from > args.today),
         key=lambda row: (row.effective_from, row.provider, row.model),
     )
     print(f"SCHEDULE: {safe_text(args.usage)}")
     print(f"Prices: {safe_text(args.prices_name)}; today is {args.today}")
+    print(f"Requests: {len(records):,} read, {len(not_matched.unpriced):,} not matched to one model in the table")
     _print_warnings(rows, records, args.today)
     print()
     print("SCHEDULED PRICE CHANGES TOUCHING MODELS IN THIS EXPORT")
+    unknown = sum(item.reason == UNPRICED for item in not_matched.unpriced)
     if not scheduled:
-        print("  none: no row in the price table takes effect after today for these models.")
-        print("  This lists only changes recorded in the table; it does not look anything up.")
+        if unknown == len(records):
+            print("  none checked: no request in this export matches a model in the price table.")
+        else:
+            which = "the models it matched" if not_matched.unpriced else "these models"
+            print(f"  none: no row in the price table takes effect after today for {which}.")
+            print("  This lists only changes recorded in the table; it does not look anything up.")
     for row in scheduled:
         days = (row.effective_from - args.today).days
         print()
@@ -318,6 +341,9 @@ def cmd_schedule(args: argparse.Namespace, rows: tuple[PriceRow, ...], records: 
             f"{sum(r.output_tokens for r in matched):,} output tokens"
         )
         print(f"  source: {safe_text(row.source_url)} (checked {row.as_of}, tier {row.tier})")
+    _print_unpriced(not_matched, "REQUESTS NOT MATCHED TO ONE MODEL IN THE TABLE")
+    if scheduled and any(item.reason == AMBIGUOUS for item in not_matched.unpriced):
+        print("  A change listed above for a model under several providers counts such a request once per provider.")
     print()
     print("Use 'reprice --on DATE' to see what your usage would cost on a given date.")
     return 0

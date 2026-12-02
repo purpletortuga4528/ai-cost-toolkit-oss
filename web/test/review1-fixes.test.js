@@ -114,6 +114,8 @@ test('A1-7: amounts of 0.0001 and more keep four decimals, and zero stays $0.000
   assert.match(page.text('c-results'), /Break-even against \$0\.0010 is not reachable/);
   page.type('api-price', '0');
   assert.deepStrictEqual(page.uncaught.map(String), []);
+  page.type('m-rate', '0');
+  assert.match(page.text('m-results'), /Cost per million output tokens\$0\.0000/);
 });
 
 test('A1-7: an amount too small for 20 decimals prints in exponent form', () => {

@@ -105,7 +105,8 @@
     // which turns 0,5 into 5. The same plain numbers are accepted as in the sensitivity boxes.
     var text = byId(id).value.trim();
     if (text === '') { return { missing: true }; }
-    var value = PLAIN_NUMBER.test(text) ? Number(text) : NaN;
+    // Adding 0 turns a typed -0 into 0, which would otherwise be shown as -0.
+    var value = PLAIN_NUMBER.test(text) ? Number(text) + 0 : NaN;
     if (!isFinite(value)) {
       return {
         error: text.indexOf(',') === -1 ? 'is not a number'
@@ -212,6 +213,9 @@
     var rental = 'rental cost per million output tokens (' + dollars(cost) + ')';
     var hugeCost = cost >= BIG_AMOUNT;
     var tinyPrice = api < 1e-6;
+    if (cost / api === 0) {
+      return 'The ' + rental + ' is far below the ' + entered;
+    }
     if (hugeCost && tinyPrice) {
       return 'The ' + rental + ' is too large and the ' + entered + ' too small to compare';
     }
@@ -379,24 +383,31 @@
     return chosen;
   }
 
+  // What to warn about a preset whose value is in use: in a field, or in the sensitivity strip.
+  function presetWarnings(preset) {
+    var warnings = [];
+    var status = presetStatus(preset, TODAY);
+    if (status.stale) {
+      warnings.push('Stale preset: "' + preset.label + '" was read on ' + preset.as_of +
+        ', ' + status.ageDays + ' days ago, and its shelf life is ' + status.shelfLifeDays +
+        ' days. Check the source before relying on it.');
+    }
+    if (status.future) {
+      warnings.push('Preset "' + preset.label + '" has an as-of date after ' +
+        'today (' + preset.as_of + '). Check this computer\'s date and the preset.');
+    }
+    if (preset.tier === 'C') {
+      warnings.push('Preset "' + preset.label + '" is tier C: ' + TIER_C_WARNING + '.');
+    }
+    return warnings;
+  }
+
   // The banner is a live region, so it is rebuilt only when what it says changes (review 3).
   function renderStaleBanner() {
     var banner = byId('stale-banner');
     var warnings = [];
     selectedPresets().forEach(function (preset) {
-      var status = presetStatus(preset, TODAY);
-      if (status.stale) {
-        warnings.push('Stale preset: "' + preset.label + '" was read on ' + preset.as_of +
-          ', ' + status.ageDays + ' days ago, and its shelf life is ' + status.shelfLifeDays +
-          ' days. Check the source before relying on it.');
-      }
-      if (status.future) {
-        warnings.push('Preset "' + preset.label + '" has an as-of date after ' +
-          'today (' + preset.as_of + '). Check this computer\'s date and the preset.');
-      }
-      if (preset.tier === 'C') {
-        warnings.push('Preset "' + preset.label + '" is tier C: ' + TIER_C_WARNING + '.');
-      }
+      warnings = warnings.concat(presetWarnings(preset));
     });
     if (banner.textContent === warnings.join('')) { return; }
     clear(banner);
@@ -490,9 +501,12 @@
             be = ownedBreakEven(Object.assign({ apiPricePerMtok: api, powered: pair[1] }, withoutUtilization(inputs)));
           } catch (error) {
             rows.push([pair[0], 'cannot be calculated: ' + error.message]);
+            note('Break-even, ' + pair[0] + ', could not be calculated: ' + error.message + '.');
             return;
           }
-          if (be.utilization === null) {
+          if (be.belowAtEveryU) {
+            text = 'none: owned hardware costs less than the API price at every u';
+          } else if (be.utilization === null) {
             text = 'none: the API price is at or below the energy cost per token';
           } else if (be.reachable) {
             text = utilizationText(be.utilization);
@@ -534,6 +548,13 @@
         out.appendChild(messageBox('error', axis.title + ': ' + parsed.error + '.'));
         return;
       }
+      // A listed value that is a preset's carries that preset's warnings, selected or not.
+      (PRESETS[axis.axis] || []).forEach(function (preset) {
+        if (parsed.values.indexOf(preset.value) === -1) { return; }
+        presetWarnings(preset).forEach(function (text) {
+          out.appendChild(messageBox('warn', axis.title + ': ' + text));
+        });
+      });
       try {
         var rows = sensitivityStrip(inputs, axis.axis, parsed.values).map(function (row) {
           return [axis.format(row.value), dollars(row.pEqualsU.costPerMtok), dollars(row.pEqualsOne.costPerMtok)];
@@ -541,8 +562,10 @@
         out.appendChild(table(axis.title + ': cost per million output tokens (floor)',
           [axis.title, 'p = u', 'p = 1'], rows, 1));
         if (parsed.truncated) {
-          out.appendChild(el('p', axis.title + ': only the first ' + MAX_SENSITIVITY_VALUES +
-            ' values are used; the rest of the list is ignored.', 'muted'));
+          var cut = axis.title + ': only the first ' + MAX_SENSITIVITY_VALUES +
+            ' values are used; the rest of the list is ignored.';
+          note(cut);
+          out.appendChild(el('p', cut, 'muted'));
         }
       } catch (error) {
         out.appendChild(messageBox('error', axis.title + ': ' + friendly(error.message) + '.'));
@@ -583,8 +606,9 @@
       var times = ratioText(result.costPerMtok, api);
       if (times === null) {
         var size = result.costPerMtok / api === 0 ? 'small' : 'large';
-        out.appendChild(el('p', noRatioReason(result.costPerMtok, api) +
-          ': the ratio is too ' + size + ' to show. A metered rental has no break-even utilization.'));
+        var reason = noRatioReason(result.costPerMtok, api) + ': the ratio is too ' + size + ' to show.';
+        note(reason);
+        out.appendChild(el('p', reason + ' A metered rental has no break-even utilization.'));
       } else {
         out.appendChild(el('p', 'This is ' + times + ' times the API price you entered (' +
           dollars(api) + ' per million output tokens). A metered rental has no break-even utilization.'));
@@ -624,10 +648,16 @@
         showPartProblem(out, 'Break-even', error);
       }
       if (be !== null) {
-        var text = be.reachable
-          ? 'Break-even utilization against ' + dollars(api) + ': ' + utilizationText(be.utilization) + '.'
-          : 'Break-even against ' + dollars(api) + ' is not reachable: it would need ' +
+        var text;
+        if (be.belowAtEveryU) {
+          text = 'There is no break-even utilization against ' + dollars(api) +
+            ': at an hourly rate of 0 the committed rental costs less than the API price at every u.';
+        } else if (be.reachable) {
+          text = 'Break-even utilization against ' + dollars(api) + ': ' + utilizationText(be.utilization) + '.';
+        } else {
+          text = 'Break-even against ' + dollars(api) + ' is not reachable: it would need ' +
             neededAboveOne(be.utilization) + ', so a fully used committed rental still costs more than the API price.';
+        }
         out.appendChild(el('p', text));
       }
     } else {

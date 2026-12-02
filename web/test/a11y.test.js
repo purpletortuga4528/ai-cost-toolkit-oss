@@ -13,6 +13,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const { loadPage } = require('./support/fakepage.js');
 
 const WEB = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
@@ -21,6 +22,20 @@ const uiSource = fs.readFileSync(path.join(WEB, 'ui.js'), 'utf8');
 test('no table the page builds has an empty column heading', () => {
   assert.ok(!/\[\s*''\s*,/.test(uiSource), "ui.js builds a table with an empty '' heading");
   assert.ok(uiSource.indexOf("'Quantity'") !== -1);
+  // Every table, built: the pattern above sees only a '' that is first in its list.
+  const page = loadPage();
+  page.fill({ 'api-price': '1', 'o-tps': '1000', 'o-acc': '8', 'o-price': '30000', 'o-tdp': '700',
+    'o-tariff': '0.1', 'o-pue': '1.2', 'o-u': '0.5', 'm-rate': '1', 'm-tps': '1000', 'c-rate': '1',
+    'c-tps': '1000', 'c-u': '0.5' });
+  let tables = 0;
+  for (const id of ['o-results', 's-results', 'm-results', 'c-results', 'presets-table']) {
+    for (const head of page.byId(id).all('thead')) {
+      tables += 1;
+      const headings = head.all('th').map((th) => th.textContent.trim());
+      assert.ok(headings.length > 1 && headings.every((text) => text !== ''), id + ': ' + JSON.stringify(headings));
+    }
+  }
+  assert.strictEqual(tables, 8); // cost, break-even, three strips, metered, committed, presets
 });
 
 test('the result regions are not live regions, so they are not read out on every keystroke', () => {

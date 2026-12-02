@@ -13,6 +13,7 @@ from decimal import Decimal
 from typing import Any
 from urllib.parse import urlsplit
 
+from aicost.core.money import money_context
 from aicost.core.problems import Problems
 from aicost.core.text import ECHO_LIMIT, safe_text
 
@@ -116,6 +117,11 @@ def _rate(value: Any, name: str, problems: Problems, where: str) -> Decimal | No
     if not (_is_int(value) or isinstance(value, Decimal)):
         problems.append(f"{where}: {name} must be a number, not {type(value).__name__}")
         return None
+    if _is_int(value):
+        # A hexadecimal integer may be any length, and converting a long one to Decimal takes time
+        # that grows with the square of its length. Anything out of range is pulled to just outside
+        # it first, which gets the same answer.
+        value = max(-1, min(value, int(MAX_RATE_PER_MTOK) + 1))
     rate = Decimal(value)
     if not rate.is_finite() or rate < 0:
         problems.append(f"{where}: {name} must be finite and not negative")
@@ -133,7 +139,10 @@ def _rate(value: Any, name: str, problems: Problems, where: str) -> Decimal | No
     if len("".join(map(str, rate.as_tuple().digits)).rstrip("0")) > MAX_RATE_DIGITS:
         problems.append(f"{where}: {name} must have at most {MAX_RATE_DIGITS} significant digits")
         return None
-    return rate
+    # Drop trailing zeros: every priced request multiplies the stored digits, and a rate written
+    # with a million of them made pricing crawl. Exact, because at most MAX_RATE_DIGITS remain.
+    with money_context():
+        return rate.normalize()
 
 
 def _label_part(value: Any) -> str:

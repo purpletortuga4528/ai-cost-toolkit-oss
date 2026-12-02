@@ -139,7 +139,7 @@ var SENSITIVITY_DEFAULTS = {
   },
   tariff: {
     values: [0.0917, 0.0964],
-    note: 'The Brief 04 scenario tariff and the current EIA preset, dollars per kWh.'
+    note: 'The Brief 04 scenario tariff and the EIA preset, dollars per kWh (see the preset sources).'
   },
   amortizationYears: {
     values: [3, 5, 7],

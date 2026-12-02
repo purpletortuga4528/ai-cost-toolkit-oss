@@ -6,6 +6,12 @@ dates are YYYY-MM-DD. The layout follows the common "Keep a Changelog" conventio
 These changes are on the main branch only. Version 0.1.2 does not have them.
 
 ### Changed
+- `aicost schedule` prints how many requests were read and names those it cannot match to one
+  model in the table, as `report` does. When none match, it says nothing was checked.
+- Calculator page (`web/`, not in a release): a preset's value in the sensitivity strip carries
+  that preset's stale or tier C warning; the strip's note no longer calls a preset "current";
+  where a cost is below the API price at every utilization, the page says so instead of printing
+  `u < 0.001`.
 - A nonzero percentage that would read `0.0%` is printed with two significant digits.
 - A price table with more than 200 dots on one line is refused before it is read.
 - Calculator page (`web/`, not in a release): the number fields are text fields that accept plain
@@ -20,6 +26,13 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
   codes are unchanged.
 
 ### Fixed
+- `aicost schedule` left out models that are not in the price table without saying so, and could
+  answer "none" for them.
+- A price table with a very long hexadecimal, octal, or binary rate, or a rate written with a very
+  large number of trailing zeros, made the command run for minutes.
+- Calculator page (`web/`, not in a release): a ratio too small to show no longer blames a small
+  API price; a failed owned break-even and a cut sensitivity list are announced; a typed `-0` is
+  no longer shown as `-0`.
 - An unmatched quote in a CSV file silently took the following rows into one value, so they were
   left out of every total with exit code 0. Such a file is now refused, as is text after a
   closing quote. The message for it, and for a value over 131,072 characters, says what to look

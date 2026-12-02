@@ -214,7 +214,7 @@ class Schedule(unittest.TestCase):
         code, out, _ = run("schedule", CSV, "--prices", PRICES, "--today", "2027-01-01")
         self.assertEqual(code, 0)
         self.assertIn(
-            "  none: no row in the price table takes effect after today for these models.",
+            "  none: no row in the price table takes effect after today for the models it matched.",
             block(out, "SCHEDULED"),
         )
 

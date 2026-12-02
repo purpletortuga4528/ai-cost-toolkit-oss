@@ -18,6 +18,12 @@ const vm = require('node:vm');
 const WEB = path.join(__dirname, '..', '..');
 const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
 
+// The page warns about stale presets from the day's date, so the fake page always runs on one day,
+// before any shipped preset is stale (move it forward when presets are re-read). A test of
+// staleness changes a preset's dates instead.
+const CLOCK = "Date = class extends Date { constructor(...args) { if (args.length) { super(...args); } " +
+  "else { super(2026, 11, 2, 12); } } };";
+
 class FakeNode {
   constructor(tag) {
     this.tagName = tag;
@@ -88,6 +94,7 @@ function loadPage() {
     addEventListener: (type, fn) => { (windowListeners[type] = windowListeners[type] || []).push(fn); }
   };
   const context = vm.createContext({ document, console, window });
+  vm.runInContext(CLOCK, context);
   for (const file of ['model.js', 'presets.js', 'ui.js']) {
     vm.runInContext(fs.readFileSync(path.join(WEB, file), 'utf8'), context, { filename: file });
   }
