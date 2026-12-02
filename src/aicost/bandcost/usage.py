@@ -20,6 +20,7 @@ from typing import Any
 from aicost.core.text import ECHO_LIMIT, safe_text
 
 REQUIRED_FIELDS = ("model", "input_tokens", "output_tokens")
+_NAMED_FIELDS = REQUIRED_FIELDS + ("provider",)
 # The most one token count may hold: one quadrillion. A real request is under 10 million
 # tokens; the limit keeps every cost inside exact Decimal arithmetic and means a count is
 # never parsed from thousands of digits.
@@ -139,7 +140,9 @@ def parse_usage_csv(text: str) -> tuple[UsageRecord, ...]:
     if header is None:
         raise UsageError(["the CSV file is empty; it needs a header row"])
     names = [name.strip() for name in header]
-    for name in sorted({n for n in names if names.count(n) > 1}):
+    # A repeated or blank-named extra column is ignored like any other extra column. A repeated
+    # required column or provider is refused, because it is unclear which one to read.
+    for name in sorted({n for n in names if n in _NAMED_FIELDS and names.count(n) > 1}):
         problems.append(f"header: duplicate column {name!r}")
     for name in REQUIRED_FIELDS:
         if name not in names:
@@ -149,14 +152,16 @@ def parse_usage_csv(text: str) -> tuple[UsageRecord, ...]:
 
     records: list[UsageRecord] = []
     while True:
+        # A record can span several physical lines (a quoted field holding a newline). Report the
+        # line it starts on: reader.line_num counts the lines read so far.
+        line = reader.line_num + 1
         try:
             fields = next(reader, None)
         except csv.Error as error:
-            problems.append(f"line {reader.line_num}: not valid CSV: {error}")
+            problems.append(f"line {line}: not valid CSV: {error}")
             break
         if fields is None:
             break
-        line = reader.line_num
         if not fields or (len(fields) == 1 and not fields[0].strip()):  # a blank line
             continue
         if len(fields) != len(names):

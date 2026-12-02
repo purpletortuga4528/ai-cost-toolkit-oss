@@ -33,6 +33,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 
 from aicost.cli import main
@@ -719,6 +720,50 @@ class FileProblemsAreReportedNotRaised(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         # 10^15 tokens x $1,000,000 per million = $10^15 each for input and output.
         self.assertIn("$2,000,000,000,000,000.0000", out)
+
+
+class TinyRatesAndNames(unittest.TestCase):
+    """Review 1 (2026-12-02), A1-1 and A1-5."""
+
+    USAGE = "model,input_tokens,output_tokens\nm,1000,1\n"
+    LATER = (
+        "[[price]]\nprovider = \"p\"\nmodel = \"m\"\neffective_from = 2027-01-01\n"
+        "input_per_mtok = 1000000\noutput_per_mtok = 1\n"
+        'source_url = "https://example.com/p"\nas_of = 2026-10-31\ntier = "A"\n'
+    )
+
+    def check(self, command, prices_text, fragment):
+        with tempfile.TemporaryDirectory() as directory:
+            prices = write(directory, "p.toml", prices_text)
+            usage = write(directory, "u.csv", self.USAGE)
+            code, out, err = run(command, usage, "--prices", prices, "--today", TODAY)
+        self.assertEqual((code, out), (1, ""))
+        self.assertTrue(err.startswith("error: cannot use "), err)
+        self.assertIn(fragment, err)
+        self.assertNotIn("Traceback", err)
+
+    def test_a_rate_far_below_any_price_is_refused_in_every_command(self):
+        # With the old code `schedule` died with decimal.Overflow and `report` printed a rate of
+        # about a million digits.
+        text = price_table(input_rate="1e-999999") + self.LATER
+        for command in ("report", "schedule"):
+            with self.subTest(command=command):
+                self.check(command, text, "input_per_mtok must be 0 or at least 0.000001")
+
+    def test_a_provider_or_model_with_spaces_is_refused_not_silently_unpriced(self):
+        for field in ("provider", "model"):
+            kwargs = {field: "x "}
+            with self.subTest(field=field):
+                self.check("report", price_table(**kwargs), f"{field} must not start or end with whitespace")
+
+    def test_a_percent_change_that_overflows_prints_n_a(self):
+        # The floor keeps this out of reach from a file; the guard keeps it harmless if it is not.
+        from aicost.cli import _change, _change_text
+
+        tiny, big = Decimal("1E-999999"), Decimal(1_000_000)
+        self.assertEqual(_change(tiny, big), "n/a")
+        self.assertEqual(_change_text(tiny, big), "+$1,000,000.0000 (n/a)")
+        self.assertEqual(_change(Decimal(2), Decimal(3)), "+50.0%")
 
 
 class UntrustedTextIsEscaped(unittest.TestCase):

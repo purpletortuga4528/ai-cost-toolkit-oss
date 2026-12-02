@@ -23,6 +23,11 @@ SHIPPED_TIERS = ("A", "B", "C")
 # The highest rate a row may hold, in US dollars per million tokens. Real rates are under
 # about $1,000; the limit keeps every cost inside exact Decimal arithmetic.
 MAX_RATE_PER_MTOK = Decimal(1_000_000)
+# The lowest rate a row may hold other than zero: one millionth of a dollar per million tokens,
+# the same size below one dollar as the maximum is above it. No real price is near it. Without a
+# floor a rate such as 1e-999999 is "finite and not negative" and later overflows the percent
+# change in `schedule`, or prints a rate of a million digits.
+MIN_NONZERO_RATE_PER_MTOK = Decimal("0.000001")
 
 _REQUIRED = (
     "provider",
@@ -91,7 +96,8 @@ def _is_date(value: Any) -> bool:
 
 
 def _rate(value: Any, name: str, problems: list[str], where: str) -> Decimal | None:
-    """Accept an int or Decimal that is finite, not negative, and at most MAX_RATE_PER_MTOK.
+    """Accept an int or Decimal that is finite, not negative, zero or at least
+    MIN_NONZERO_RATE_PER_MTOK, and at most MAX_RATE_PER_MTOK.
 
     A float is rejected: the loader parses TOML floats as Decimal, so a float here
     means the caller bypassed that and the value may already be inexact.
@@ -106,6 +112,11 @@ def _rate(value: Any, name: str, problems: list[str], where: str) -> Decimal | N
     if rate > MAX_RATE_PER_MTOK:
         problems.append(f"{where}: {name} must be at most {MAX_RATE_PER_MTOK:,} dollars per million tokens")
         return None
+    if rate != 0 and rate < MIN_NONZERO_RATE_PER_MTOK:
+        problems.append(
+            f"{where}: {name} must be 0 or at least {MIN_NONZERO_RATE_PER_MTOK:f} dollars per million tokens"
+        )
+        return None
     return rate
 
 
@@ -114,6 +125,19 @@ def _text(value: Any, name: str, problems: list[str], where: str) -> str | None:
         problems.append(f"{where}: {name} must be a non-empty string")
         return None
     return value
+
+
+def _name(value: Any, name: str, problems: list[str], where: str) -> str | None:
+    """A provider or model: non-empty, with no leading or trailing whitespace.
+
+    A usage record's provider and model are stripped when read, so a table value that still has
+    spaces around it would never match and every request for it would be reported unpriced.
+    """
+    text = _text(value, name, problems, where)
+    if text is not None and text != text.strip():
+        problems.append(f"{where}: {name} must not start or end with whitespace")
+        return None
+    return text
 
 
 def validate_row(raw: Any, index: int, today: datetime.date, problems: list[str]) -> PriceRow | None:
@@ -132,8 +156,8 @@ def validate_row(raw: Any, index: int, today: datetime.date, problems: list[str]
         if key not in raw:
             problems.append(f"{where}: missing required key {key!r}")
 
-    provider = _text(raw["provider"], "provider", problems, where) if "provider" in raw else None
-    model = _text(raw["model"], "model", problems, where) if "model" in raw else None
+    provider = _name(raw["provider"], "provider", problems, where) if "provider" in raw else None
+    model = _name(raw["model"], "model", problems, where) if "model" in raw else None
 
     effective_from = raw.get("effective_from")
     if "effective_from" in raw and not _is_date(effective_from):

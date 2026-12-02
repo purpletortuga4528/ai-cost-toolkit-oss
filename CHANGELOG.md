@@ -3,6 +3,27 @@ All notable changes are listed here, newest first. Versions follow semantic vers
 dates are YYYY-MM-DD. The layout follows the common "Keep a Changelog" convention.
 
 ## [Unreleased]
+### Fixed
+- A rate may be 0 or at least 0.000001 dollars per million tokens (it was any finite number
+  from 0 to 1,000,000). A rate such as `1e-999999` used to pass validation and then made
+  `schedule` fail with a traceback after printing about a megabyte, or made `report` print a
+  rate of a million digits. The percent change in `schedule` and `reprice` now prints `n/a`
+  if its arithmetic overflows.
+- `schema_version` must be the whole number 1; `true`, `1.0`, and `1.00` used to be accepted.
+- A repeated column or a column with a blank name in a CSV header no longer rejects the file
+  unless the repeated column is `model`, `input_tokens`, `output_tokens`, or `provider`; other
+  columns are ignored, as the README says.
+- A problem in a CSV record that spans several lines (a quoted field with a line break) is
+  reported at the line the record starts on, not the line it ends on.
+- A price row whose `provider` or `model` has a space or other whitespace at the start or end
+  is reported as a problem. Usage values are trimmed, so such a row never matched and every
+  request for it was listed as unpriced with no hint why.
+- Calculator page (`web/`, not in a release): a break-even utilization under 0.001 reads
+  `u < 0.001` instead of `u = 0.000`; a dollar amount under $0.0001 is no longer shown as
+  $0.0000; the sensitivity boxes accept only plain decimal and exponent numbers (`0x10` is no
+  longer read as 16) and warn when a comma between digits with no space may be a decimal comma
+  (`0,0917` reads as two values).
+
 ### Changed
 - A price row that a later row for the same provider and model has replaced by the date in use
   no longer raises a stale warning. In `reprice`, the row that prices the `--on` date still

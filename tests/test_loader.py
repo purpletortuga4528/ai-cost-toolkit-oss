@@ -106,6 +106,13 @@ class Rejections(unittest.TestCase):
     def test_wrong_schema_version(self):
         self.check("schema_version = 2\n" + ROW, "schema_version must be 1")
 
+    def test_schema_version_must_be_the_integer_one(self):
+        # Review 1 (2026-12-02), A1-2: true == 1 and Decimal("1.0") == 1, so all of these used to load.
+        for value in ("true", "1.0", "1.00", "1e0", '"1"', "[1]"):
+            with self.subTest(value=value):
+                self.check(f"schema_version = {value}\n" + ROW, "schema_version must be 1")
+        self.assertEqual(len(parse_price_table("schema_version = 1\n" + ROW, TODAY)), 1)
+
     def test_unknown_top_level_key(self):
         self.check("schema_version = 1\nprices = []\n" + ROW, "unknown top-level key 'prices'")
 

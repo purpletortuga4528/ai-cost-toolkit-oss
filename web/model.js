@@ -238,10 +238,16 @@ var SENSITIVITY_AXES = ['pue', 'tariff', 'amortizationYears'];
 // table a person can read, and it bounds the work done on every keystroke.
 var MAX_SENSITIVITY_VALUES = 20;
 
+// What a sensitivity box accepts as a number: an optional sign, digits with an optional decimal
+// point, and an optional exponent, such as 1.2, .5, 7, or 1e-3. Number() alone would also read
+// 0x10 as 16, 0b11 as 3, and 0o7 as 7, which nobody means in these boxes.
+var PLAIN_NUMBER = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
+
 // Reads a comma-separated list typed or pasted into a sensitivity box. Returns
 // { values, truncated } (at most `max` numbers; truncated is true when more were left out) or
-// { error: text } for the first piece that is not a number, or when there is none. It stops
-// reading after the first value past the limit, so a huge pasted list costs one pass and no more.
+// { error: text } for the first piece that is not a plain number (see PLAIN_NUMBER), or when
+// there is none. It stops reading after the first value past the limit, so a huge pasted list
+// costs one pass and no more.
 function parseValueList(text, max) {
   var limit = max === undefined ? MAX_SENSITIVITY_VALUES : max;
   var source = String(text);
@@ -253,7 +259,7 @@ function parseValueList(text, max) {
     var piece = source.slice(start, end).trim();
     start = end + 1;
     if (piece === '') { continue; }
-    var value = Number(piece);
+    var value = PLAIN_NUMBER.test(piece) ? Number(piece) : NaN;
     if (!isFinite(value)) {
       return { error: '"' + (piece.length > 30 ? piece.slice(0, 30) + '...' : piece) + '" is not a number' };
     }
@@ -262,6 +268,21 @@ function parseValueList(text, max) {
   }
   if (values.length === 0) { return { error: 'enter at least one value' }; }
   return { values: values, truncated: false };
+}
+
+// A comma between two runs of digits with no space, such as 0,0917 or 1,45, may be a decimal comma
+// (as written in many countries), but the list reads it as two values (0 and 917, or 1 and 45).
+// Returns a sentence that says so, or null. It is a warning only: the list is still read the same
+// way, so a person who meant two values is not blocked.
+var DECIMAL_COMMA = /(?:^|,)\s*([+-]?[0-9]+,[0-9]+)/;
+
+function decimalCommaWarning(text) {
+  var match = DECIMAL_COMMA.exec(String(text));
+  if (match === null) { return null; }
+  var shown = match[1].length > 30 ? match[1].slice(0, 30) + '...' : match[1];
+  return '"' + shown + '" has a comma between digits and no space, so it is read as two separate ' +
+    'values. If you meant a decimal comma, write a point instead (' + shown.replace(',', '.') +
+    '). Separate values with a comma and a space.';
 }
 
 function sensitivityStrip(inputs, axis, values) {
@@ -298,6 +319,7 @@ if (typeof module !== 'undefined' && module.exports) {
     ownedBreakEven: ownedBreakEven,
     sensitivityStrip: sensitivityStrip,
     MAX_SENSITIVITY_VALUES: MAX_SENSITIVITY_VALUES,
-    parseValueList: parseValueList
+    parseValueList: parseValueList,
+    decimalCommaWarning: decimalCommaWarning
   };
 }

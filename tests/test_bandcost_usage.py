@@ -268,5 +268,57 @@ class UncoveredPaths(unittest.TestCase):
         self.assertTrue(found[0].startswith("line 3: not valid CSV"), found)
 
 
+class ExtraColumnsInTheHeader(unittest.TestCase):
+    """Review 1 (2026-12-02), A1-3: the README says other columns are ignored, so a repeated or
+    blank-named extra column must not reject the file. A repeated required column or provider
+    still does, because it is unclear which one to read."""
+
+    def test_a_repeated_or_blank_extra_column_is_ignored(self):
+        for header, row in (
+            ("id,id,model,input_tokens,output_tokens", "1,2,m,10,20"),
+            ("model,input_tokens,output_tokens,,", "m,10,20,x,y"),
+            ("model,input_tokens,output_tokens, ,\t", "m,10,20,x,y"),
+            ("model,note,input_tokens,note,output_tokens", "m,a,10,b,20"),
+        ):
+            with self.subTest(header=header):
+                (record,) = parse_usage_csv(header + "\n" + row + "\n")
+                self.assertEqual((record.model, record.input_tokens, record.output_tokens), ("m", 10, 20))
+
+    def test_a_repeated_required_column_or_provider_is_still_refused(self):
+        for name in ("model", "input_tokens", "output_tokens", "provider"):
+            names = ["model", "input_tokens", "output_tokens", "provider"] + [name]
+            with self.subTest(name=name):
+                found = problems_of(parse_usage_csv, ",".join(names) + "\n" + ",".join("1" * len(names)) + "\n")
+                self.assertEqual(found, [f"header: duplicate column {name!r}"])
+
+    def test_a_repeated_name_that_differs_only_in_spaces_is_still_repeated(self):
+        found = problems_of(parse_usage_csv, "model, model,input_tokens,output_tokens\nm,m,1,1\n")
+        self.assertEqual(found, ["header: duplicate column 'model'"])
+
+
+class FirstLineOfARecord(unittest.TestCase):
+    """Review 1 (2026-12-02), A1-4: a record whose quoted field holds a newline is reported at
+    the line it starts on, not the line it ends on."""
+
+    def test_a_bad_record_that_spans_lines_is_reported_at_its_first_line(self):
+        # Line 1 header; line 2 good; the bad record starts on line 3 and ends on line 4.
+        found = problems_of(parse_usage_csv, HEADER + 'm,1,1\n"m\nx",abc,1\nm,2,2\n')
+        self.assertEqual(len(found), 1, found)
+        self.assertTrue(found[0].startswith("line 3: input_tokens"), found)
+
+    def test_a_wrong_field_count_on_a_spanning_record(self):
+        found = problems_of(parse_usage_csv, HEADER + '"m\nm\nm",1\nm,1,1\n')
+        self.assertEqual(found, ["line 2: expected 3 fields, found 2"])
+
+    def test_good_records_keep_their_first_line_too(self):
+        records = parse_usage_csv(HEADER + '"m\nm",1,1\n\nm2,2,2\n')
+        self.assertEqual([(r.model, r.line) for r in records], [("m\nm", 2), ("m2", 5)])
+
+    def test_a_csv_error_names_the_line_the_record_starts_on(self):
+        # Header on line 1, then a good record on line 2 and a record with a huge field on line 3.
+        found = problems_of(parse_usage_csv, HEADER + "m,1,1\n" + 'm,1,"' + "x" * 200_000 + '"\nm,2,2\n')
+        self.assertTrue(found[0].startswith("line 3: not valid CSV"), found)
+
+
 if __name__ == "__main__":
     unittest.main()

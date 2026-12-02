@@ -33,7 +33,9 @@ def parse_price_table(text: str, today: datetime.date | None = None) -> tuple[Pr
         raise PriceTableError(["not valid TOML: nested too deeply to read"]) from error
 
     problems = []
-    if data.get("schema_version") != SCHEMA_VERSION:
+    version = data.get("schema_version")
+    # type() is int rejects true (True == 1) and 1.0 or 1.00 (Decimal("1.0") == 1).
+    if type(version) is not int or version != SCHEMA_VERSION:
         problems.append(f"schema_version must be {SCHEMA_VERSION}")
     for key in sorted(set(data) - {"schema_version", "price"}):
         problems.append(f"unknown top-level key {safe_text(repr(key), ECHO_LIMIT)}")

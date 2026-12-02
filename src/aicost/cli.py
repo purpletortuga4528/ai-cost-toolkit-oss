@@ -237,10 +237,18 @@ def _previous_row(row: PriceRow, rows: tuple[PriceRow, ...]) -> PriceRow | None:
     return max(earlier, key=lambda other: other.effective_from, default=None)
 
 
+def _percent_change(old: Decimal, new: Decimal) -> str:
+    """The signed percent change from a non-zero `old`, or "n/a" when the arithmetic overflows."""
+    try:
+        return _signed_percent((new - old) / old)
+    except ArithmeticError:
+        return "n/a"
+
+
 def _change(old: Decimal, new: Decimal) -> str:
     if old == 0:
         return "n/a" if new == 0 else "new non-zero rate"
-    return _signed_percent((new - old) / old)
+    return _percent_change(old, new)
 
 
 def cmd_schedule(args: argparse.Namespace, rows: tuple[PriceRow, ...], records: tuple[UsageRecord, ...]) -> int:
@@ -303,7 +311,7 @@ def _totals_by_model(report: SpendReport) -> dict[tuple[str, str], Decimal]:
 def _change_text(now: Decimal, then: Decimal) -> str:
     text = _signed_money(then - now)
     if now != 0:
-        text += f" ({_signed_percent((then - now) / now)})"
+        text += f" ({_percent_change(now, then)})"
     return text
 
 

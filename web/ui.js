@@ -29,12 +29,24 @@
 
   // ---- number formatting -------------------------------------------------------------------
 
+  // Two decimals from $1, four below it. A nonzero amount under $0.0001 would print as $0.0000, so
+  // it gets two significant digits instead (0.000010), or exponent form when that needs more than
+  // 20 decimals.
   function dollars(value) {
-    var digits = Math.abs(value) >= 1 ? 2 : 4;
-    return '$' + value.toFixed(digits);
+    var size = Math.abs(value);
+    if (size >= 1) { return '$' + value.toFixed(2); }
+    if (size >= 0.0001 || size === 0) { return '$' + value.toFixed(4); }
+    var digits = 1 - Math.floor(Math.log10(size));
+    return digits <= 20 ? '$' + value.toFixed(digits) : '$' + value.toExponential(1);
   }
 
   function plain(value, digits) { return value.toFixed(digits); }
+
+  // 'u = 0.123', or 'u < 0.001' for a smaller utilization, which three decimals would print as 0.000
+  // (and u = 0 is not a valid input).
+  function utilizationText(value) {
+    return value < 0.001 ? 'u < 0.001' : 'u = ' + plain(value, 3);
+  }
 
   function grouped(value) {
     return Math.round(value).toLocaleString('en-US');
@@ -391,7 +403,7 @@
           if (be.utilization === null) {
             text = 'none: the API price is at or below the energy cost per token';
           } else if (be.reachable) {
-            text = 'u = ' + plain(be.utilization, 3);
+            text = utilizationText(be.utilization);
           } else {
             text = 'not reachable: would need u = ' + plain(be.utilization, 3) + ', above 1';
           }
@@ -424,6 +436,12 @@
     clear(out);
     STRIP_AXES.forEach(function (axis) {
       var parsed = parseValueList(byId(axis.input).value);
+      var comma = decimalCommaWarning(byId(axis.input).value);
+      if (comma !== null) {
+        var commaBox = el('div', null, 'warn');
+        commaBox.appendChild(el('p', axis.title + ': ' + comma));
+        out.appendChild(commaBox);
+      }
       if (parsed.error) {
         var box = el('div', null, 'error');
         box.appendChild(el('p', axis.title + ': ' + parsed.error + '.'));
@@ -522,7 +540,7 @@
       }
       if (be !== null) {
         var text = be.reachable
-          ? 'Break-even utilization against ' + dollars(api) + ': u = ' + plain(be.utilization, 3) + '.'
+          ? 'Break-even utilization against ' + dollars(api) + ': ' + utilizationText(be.utilization) + '.'
           : 'Break-even against ' + dollars(api) + ' is not reachable: it would need u = ' +
             plain(be.utilization, 3) + ', above 1, so a fully used committed rental still costs more than the API price.';
         out.appendChild(el('p', text));
