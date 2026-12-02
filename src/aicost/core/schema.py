@@ -235,16 +235,19 @@ def validate_row(raw: Any, index: int, today: datetime.date, problems: Problems)
         problems.append(
             f"{where}: band keys go together; present {present}, missing {missing}"
         )
-    elif present:
+    # Each key that is given is checked, whether or not the others are.
+    if "threshold_tokens" in raw:
         if not _is_int(threshold) or threshold <= 0:
             problems.append(f"{where}: threshold_tokens must be a positive integer")
         elif threshold > MAX_THRESHOLD_TOKENS:
             problems.append(f"{where}: threshold_tokens must be at most {MAX_THRESHOLD_TOKENS:,}")
-        if boundary not in BOUNDARY_RULES:
-            problems.append(f"{where}: boundary must be one of {', '.join(BOUNDARY_RULES)}")
-        if applies_to not in APPLIES_TO:
-            problems.append(f"{where}: applies_to must be one of {', '.join(APPLIES_TO)}")
+    if "boundary" in raw and boundary not in BOUNDARY_RULES:
+        problems.append(f"{where}: boundary must be one of {', '.join(BOUNDARY_RULES)}")
+    if "applies_to" in raw and applies_to not in APPLIES_TO:
+        problems.append(f"{where}: applies_to must be one of {', '.join(APPLIES_TO)}")
+    if "input_per_mtok_above" in raw:
         above_in = _rate(raw["input_per_mtok_above"], "input_per_mtok_above", problems, where)
+    if "output_per_mtok_above" in raw:
         above_out = _rate(raw["output_per_mtok_above"], "output_per_mtok_above", problems, where)
 
     if len(problems) != start:
@@ -268,6 +271,16 @@ def validate_row(raw: Any, index: int, today: datetime.date, problems: Problems)
     )
 
 
+def _identity(raw: Any) -> tuple[str, str, datetime.date] | None:
+    """The provider, model, and effective_from that identify a row, when all three can be read."""
+    if not isinstance(raw, dict):
+        return None
+    provider, model, effective = raw.get("provider"), raw.get("model"), raw.get("effective_from")
+    if not (isinstance(provider, str) and provider.strip() and isinstance(model, str) and model.strip()):
+        return None
+    return (provider, model, effective) if _is_date(effective) else None
+
+
 def validate_rows(
     raw_rows: Any, today: datetime.date, problems: Problems | None = None
 ) -> tuple[PriceRow, ...]:
@@ -284,17 +297,19 @@ def validate_rows(
     seen: dict[tuple[str, str, datetime.date], int] = {}
     for index, raw in enumerate(raw_rows, start=1):
         row = validate_row(raw, index, today, problems)
-        if row is None:
+        if row is not None:
+            rows.append(row)
+        # A row with other problems is still checked, so that fixing them reveals nothing new.
+        key = _identity(raw)
+        if key is None:
             continue
-        key = (row.provider, row.model, row.effective_from)
         if key in seen:
             problems.append(
-                f"row {index} ({row.provider}/{row.model}): duplicates row {seen[key]} "
+                f"row {index} ({_label_part(key[0])}/{_label_part(key[1])}): duplicates row {seen[key]} "
                 f"(same provider, model, and effective_from)"
             )
         else:
             seen[key] = index
-        rows.append(row)
 
     if problems:
         raise PriceTableError(problems)

@@ -6,6 +6,12 @@ dates are YYYY-MM-DD. The layout follows the common "Keep a Changelog" conventio
 These changes are on the main branch only. Version 0.1.2 does not have them.
 
 ### Changed
+- A nonzero percentage that would read `0.0%` is printed with two significant digits.
+- A price table with more than 200 dots on one line is refused before it is read.
+- Calculator page (`web/`, not in a release): the number fields are text fields that accept plain
+  decimal and exponent numbers, the same as the sensitivity boxes. A comma is refused with a
+  reason. Errors and warnings are announced through one alert region, only when they change. A
+  tier C preset carries a warning.
 - A nonzero money amount under $0.0001 is printed with two significant digits (for example
   `$0.000012`, or `$1.0e-33` beyond 20 decimals), as the calculator page does, so only a true
   zero reads `$0.0000`. Amounts under $0.00005 used to print as `$0.0000`.
@@ -14,6 +20,20 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
   codes are unchanged.
 
 ### Fixed
+- An unmatched quote in a CSV file silently took the following rows into one value, so they were
+  left out of every total with exit code 0. Such a file is now refused, as is text after a
+  closing quote. The message for it, and for a value over 131,072 characters, says what to look
+  for.
+- A JSON line with the same required name twice kept the last value without notice. It is now a
+  problem.
+- A price row with only some of the band keys now reports the problems in the keys it has, and a
+  row with other problems is still reported when it duplicates another row.
+- A price file with a very long dotted key made the command stall for seconds to minutes.
+- One test failed when the checkout folder's path was not ASCII.
+- Calculator page (`web/`, not in a release): after Back or reload, the results now match the
+  restored fields (they read as empty); a comma typed in a number field is no longer dropped
+  (`0,5` became 5); a result too large or too small for the page is refused instead of reading
+  $0.0000 or 0.00 times; the stale warning is no longer rebuilt on every keystroke.
 - A `source_url` that cannot be parsed (for example `https://[::1`) ended every command in a
   traceback. So did a `threshold_tokens`, `provider`, or `model` written as an integer of
   thousands of digits, and a `provider` made of thousands of dotted keys. Each is now a reported

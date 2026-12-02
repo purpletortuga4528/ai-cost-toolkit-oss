@@ -12,9 +12,21 @@ from aicost.core.schema import SCHEMA_VERSION, PriceRow, PriceTableError, valida
 from aicost.core.text import ECHO_LIMIT, safe_text
 
 
+# tomllib takes time that grows with the square of the length of a dotted key or table name (80 KB
+# of one took 10 seconds). A key cannot span lines, so a limit on the dots in one line bounds it.
+# No price table needs dotted keys at all; the limit leaves room for dots in notes and URLs.
+MAX_DOTS_PER_LINE = 200
+
+
 def parse_price_table(text: str, today: datetime.date | None = None) -> tuple[PriceRow, ...]:
     """Parse and validate TOML text. Raises PriceTableError listing the problems found."""
     today = today or datetime.date.today()
+    for number, line in enumerate(text.split("\n"), start=1):
+        if line.count(".") > MAX_DOTS_PER_LINE:
+            raise PriceTableError([
+                f"line {number}: more than {MAX_DOTS_PER_LINE} dots on one line; "
+                "very long dotted keys take minutes to read"
+            ])
     try:
         data = tomllib.loads(text, parse_float=Decimal)
     except tomllib.TOMLDecodeError as error:

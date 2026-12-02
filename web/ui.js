@@ -5,6 +5,8 @@
   'use strict';
 
   var TODAY = todayIso();
+  // Wording as in the command line's tier C warning.
+  var TIER_C_WARNING = 'single, self-interested or contested source; treat with care';
 
   function todayIso() {
     var now = new Date();
@@ -69,17 +71,47 @@
     return Math.round(value).toLocaleString('en-US');
   }
 
+  // ---- messages that are read out ----------------------------------------------------------
+
+  // The result panels are not live regions, because they change on every keystroke. Their errors
+  // and warnings are collected here and written to one alert region (#announce) only when the set
+  // of them changes, so a message is not read out again for each keystroke.
+  var messages = [];
+
+  function note(text) {
+    if (messages.indexOf(text) === -1) { messages.push(text); }
+  }
+
+  function announce() {
+    var region = byId('announce');
+    var text = messages.join(' ');
+    if (region.textContent !== text) { region.textContent = text; }
+  }
+
+  // A box of class 'error' or 'warn' holding one paragraph, which is also announced.
+  function messageBox(className, text) {
+    var box = el('div', null, className);
+    box.appendChild(el('p', text));
+    note(text);
+    return box;
+  }
+
   // ---- reading fields ----------------------------------------------------------------------
 
   // Returns { value } for a valid number, { missing: true } for an empty field, and
   // { error: text } for text that is not a number.
   function readNumber(id) {
-    var input = byId(id);
-    if (input.validity && input.validity.badInput) { return { error: 'is not a number' }; }
-    var text = input.value.trim();
+    // The fields are text fields: a number field drops a comma in some browsers and languages,
+    // which turns 0,5 into 5. The same plain numbers are accepted as in the sensitivity boxes.
+    var text = byId(id).value.trim();
     if (text === '') { return { missing: true }; }
-    var value = Number(text);
-    if (!isFinite(value)) { return { error: 'is not a number' }; }
+    var value = PLAIN_NUMBER.test(text) ? Number(text) : NaN;
+    if (!isFinite(value)) {
+      return {
+        error: text.indexOf(',') === -1 ? 'is not a number'
+          : 'is not a number; write a decimal point, not a comma, and no thousands separators'
+      };
+    }
     return { value: value };
   }
 
@@ -110,7 +142,10 @@
       var errorBox = el('div', null, 'error');
       errorBox.appendChild(el('p', 'Check these fields:'));
       var errorList = el('ul', null, 'plain');
-      collected.errors.forEach(function (text) { errorList.appendChild(el('li', text)); });
+      collected.errors.forEach(function (text) {
+        errorList.appendChild(el('li', text));
+        note(text + '.');
+      });
       errorBox.appendChild(errorList);
       container.appendChild(errorBox);
     }
@@ -139,18 +174,13 @@
 
   function showError(container, message) {
     clear(container);
-    var box = el('div', null, 'error');
-    box.setAttribute('role', 'alert');
-    box.appendChild(el('p', friendly(message) + '.'));
-    container.appendChild(box);
+    container.appendChild(messageBox('error', friendly(message) + '.'));
   }
 
   // A problem in one part of a panel (a break-even that cannot be calculated): shown inside the
   // panel, next to the parts that did work.
   function showPartProblem(container, what, error) {
-    var box = el('div', null, 'error');
-    box.appendChild(el('p', what + ' could not be calculated: ' + error.message + '.'));
-    container.appendChild(box);
+    container.appendChild(messageBox('error', what + ' could not be calculated: ' + error.message + '.'));
   }
 
   // Runs one panel's render. If it throws, the panel shows the error (as an alert) and the
@@ -171,6 +201,7 @@
   function ratioText(cost, api) {
     var ratio = cost / api;
     if (!isFinite(ratio)) { return null; }
+    if (ratio === 0 && cost > 0) { return null; }  // too small for a number, not zero
     if (ratio > 0 && ratio < 0.01) { return ratio.toPrecision(2); }
     return plain(ratio, 2);
   }
@@ -199,7 +230,7 @@
   function apiPriceNote(container) {
     var result = readNumber('api-price');
     if (result.error) {
-      container.appendChild(el('p', 'API price ' + result.error + '.', 'muted'));
+      container.appendChild(messageBox('error', 'API price ' + result.error + '.'));
     } else if (result.value !== undefined && result.value <= 0) {
       container.appendChild(el('p', 'API price must be greater than 0 to compare.', 'muted'));
     } else if (result.missing) {
@@ -299,6 +330,28 @@
       link.rel = 'noopener noreferrer';
       source.appendChild(link);
       source.appendChild(document.createTextNode('. ' + preset.note));
+      if (preset.tier === 'C') {
+        source.appendChild(el('strong', ' Warning: tier C, a ' + TIER_C_WARNING + '.'));
+      }
+    }
+
+    function matching() {
+      var matched = null;
+      PRESETS[group].forEach(function (preset) {
+        if (Number(input.value) === preset.value && input.value.trim() !== '') { matched = preset; }
+      });
+      return matched;
+    }
+
+    // After Back or reload the browser puts back the number, and sometimes the choice, without any
+    // event. A choice that fits the number stays; otherwise the number decides, as when typing.
+    function restored() {
+      var chosen = presetById(group, select.value);
+      if (!chosen || Number(input.value) !== chosen.value) {
+        var matched = matching();
+        select.value = matched ? matched.id : CUSTOM;
+      }
+      showSource();
     }
 
     select.addEventListener('change', function () {
@@ -308,15 +361,13 @@
       onChange();
     });
     input.addEventListener('input', function () {
-      var matched = null;
-      PRESETS[group].forEach(function (preset) {
-        if (Number(input.value) === preset.value && input.value.trim() !== '') { matched = preset; }
-      });
+      var matched = matching();
       select.value = matched ? matched.id : CUSTOM;
       showSource();
       onChange();
     });
     showSource();
+    return restored;
   }
 
   function selectedPresets() {
@@ -328,24 +379,31 @@
     return chosen;
   }
 
+  // The banner is a live region, so it is rebuilt only when what it says changes (review 3).
   function renderStaleBanner() {
     var banner = byId('stale-banner');
-    clear(banner);
+    var warnings = [];
     selectedPresets().forEach(function (preset) {
       var status = presetStatus(preset, TODAY);
       if (status.stale) {
-        var box = el('div', null, 'warn');
-        box.appendChild(el('p', 'Stale preset: "' + preset.label + '" was read on ' + preset.as_of +
+        warnings.push('Stale preset: "' + preset.label + '" was read on ' + preset.as_of +
           ', ' + status.ageDays + ' days ago, and its shelf life is ' + status.shelfLifeDays +
-          ' days. Check the source before relying on it.'));
-        banner.appendChild(box);
+          ' days. Check the source before relying on it.');
       }
       if (status.future) {
-        var futureBox = el('div', null, 'warn');
-        futureBox.appendChild(el('p', 'Preset "' + preset.label + '" has an as-of date after ' +
-          'today (' + preset.as_of + '). Check this computer\'s date and the preset.'));
-        banner.appendChild(futureBox);
+        warnings.push('Preset "' + preset.label + '" has an as-of date after ' +
+          'today (' + preset.as_of + '). Check this computer\'s date and the preset.');
       }
+      if (preset.tier === 'C') {
+        warnings.push('Preset "' + preset.label + '" is tier C: ' + TIER_C_WARNING + '.');
+      }
+    });
+    if (banner.textContent === warnings.join('')) { return; }
+    clear(banner);
+    warnings.forEach(function (text) {
+      var box = el('div', null, 'warn');
+      box.appendChild(el('p', text));
+      banner.appendChild(box);
     });
   }
 
@@ -356,7 +414,7 @@
         var status = presetStatus(preset, TODAY);
         var state = status.scenario ? 'Scenario, no stale clock' : (status.stale ? 'STALE' : 'Within shelf life');
         rows.push([group === 'tariff' ? 'Tariff' : 'PUE', preset.label, String(preset.value),
-          preset.tier, preset.as_of, status.scenario ? 'none' : status.shelfLifeDays + ' days',
+          preset.tier === 'C' ? 'C (treat with care)' : preset.tier, preset.as_of, status.scenario ? 'none' : status.shelfLifeDays + ' days',
           state, preset.source_url]);
       });
     });
@@ -471,15 +529,9 @@
     STRIP_AXES.forEach(function (axis) {
       var parsed = parseValueList(byId(axis.input).value);
       var comma = decimalCommaWarning(byId(axis.input).value);
-      if (comma !== null) {
-        var commaBox = el('div', null, 'warn');
-        commaBox.appendChild(el('p', axis.title + ': ' + comma));
-        out.appendChild(commaBox);
-      }
+      if (comma !== null) { out.appendChild(messageBox('warn', axis.title + ': ' + comma)); }
       if (parsed.error) {
-        var box = el('div', null, 'error');
-        box.appendChild(el('p', axis.title + ': ' + parsed.error + '.'));
-        out.appendChild(box);
+        out.appendChild(messageBox('error', axis.title + ': ' + parsed.error + '.'));
         return;
       }
       try {
@@ -493,9 +545,7 @@
             ' values are used; the rest of the list is ignored.', 'muted'));
         }
       } catch (error) {
-        var errBox = el('div', null, 'error');
-        errBox.appendChild(el('p', axis.title + ': ' + friendly(error.message) + '.'));
-        out.appendChild(errBox);
+        out.appendChild(messageBox('error', axis.title + ': ' + friendly(error.message) + '.'));
       }
     });
   }
@@ -532,8 +582,9 @@
     if (api !== null) {
       var times = ratioText(result.costPerMtok, api);
       if (times === null) {
+        var size = result.costPerMtok / api === 0 ? 'small' : 'large';
         out.appendChild(el('p', noRatioReason(result.costPerMtok, api) +
-          ': the ratio is too large to show. A metered rental has no break-even utilization.'));
+          ': the ratio is too ' + size + ' to show. A metered rental has no break-even utilization.'));
       } else {
         out.appendChild(el('p', 'This is ' + times + ' times the API price you entered (' +
           dollars(api) + ' per million output tokens). A metered rental has no break-even utilization.'));
@@ -588,17 +639,21 @@
   // ---- start-up ----------------------------------------------------------------------------
 
   function renderAll() {
+    messages = [];
     safely('stale-banner', renderStaleBanner);
     safely('o-results', renderOwned, ['s-results']);
     safely('m-results', renderMetered);
     safely('c-results', renderCommitted);
+    announce();
   }
 
   function init() {
     fillPresetSelect('o-tariff-preset', 'tariff');
     fillPresetSelect('o-pue-preset', 'pue');
-    wirePreset('tariff', 'o-tariff-preset', 'o-tariff', 'o-tariff-source', renderAll);
-    wirePreset('pue', 'o-pue-preset', 'o-pue', 'o-pue-source', renderAll);
+    var restored = [
+      wirePreset('tariff', 'o-tariff-preset', 'o-tariff', 'o-tariff-source', renderAll),
+      wirePreset('pue', 'o-pue-preset', 'o-pue', 'o-pue-source', renderAll)
+    ];
     fillStripDefaults();
     renderPresetTable();
 
@@ -607,6 +662,15 @@
       byId(id).addEventListener('input', renderAll);
     });
     renderAll();
+
+    // Back and reload put field values back after this script has run, with no input event, so
+    // draw again whenever the page is shown. A page kept in memory may also be from another day.
+    window.addEventListener('pageshow', function () {
+      TODAY = todayIso();
+      restored.forEach(function (update) { update(); });
+      renderPresetTable();
+      renderAll();
+    });
   }
 
   init();

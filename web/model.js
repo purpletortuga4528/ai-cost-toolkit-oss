@@ -41,6 +41,13 @@ function requireFiniteResult(value) {
   return value;
 }
 
+// A result too small for a number comes out as exactly 0, which would be shown as a cost of
+// $0.0000. When what went into it is above 0 (nonzero is true), a 0 is refused instead.
+function requireKept(value, nonzero) {
+  if (nonzero && value === 0) { throw new RangeError(OUT_OF_RANGE); }
+  return requireFiniteResult(value);
+}
+
 // Checks every input and returns the numbers. Throws TypeError for a missing or non-numeric
 // input and RangeError for a number outside its range. p has no default: the paper warns that
 // assuming p = u is "the most favorable assumption available and is never true", so the caller
@@ -85,9 +92,11 @@ function ownedCost(inputs) {
     throw new RangeError('tokens per year must be above 0 and small enough to calculate; ' +
       'check the throughput, the number of accelerators, and u');
   }
-  var capitalPerYear = requireFiniteResult(v.unitPrice * v.accelerators / v.amortizationYears);
-  var energyKWhPerYear = requireFiniteResult(v.tdpWatts * v.accelerators / 1000 * HOURS_PER_YEAR * v.p);
-  var energyCostPerYear = requireFiniteResult(energyKWhPerYear * v.tariff * v.pue);
+  var capitalPerYear = requireKept(v.unitPrice * v.accelerators / v.amortizationYears, v.unitPrice > 0);
+  var energyKWhPerYear = requireKept(v.tdpWatts * v.accelerators / 1000 * HOURS_PER_YEAR * v.p,
+    v.tdpWatts > 0);
+  var energyCostPerYear = requireKept(energyKWhPerYear * v.tariff * v.pue,
+    energyKWhPerYear > 0 && v.tariff > 0);
   return {
     label: 'floor',
     inputs: v,
@@ -95,7 +104,8 @@ function ownedCost(inputs) {
     capitalPerYear: capitalPerYear,
     energyKWhPerYear: energyKWhPerYear,
     energyCostPerYear: energyCostPerYear,
-    costPerMtok: requireFiniteResult(1e6 * (capitalPerYear + energyCostPerYear) / tokensPerYear)
+    costPerMtok: requireKept(1e6 * (capitalPerYear + energyCostPerYear) / tokensPerYear,
+      capitalPerYear > 0 || energyCostPerYear > 0)
   };
 }
 
@@ -145,7 +155,9 @@ function validateRentalInputs(inputs) {
 }
 
 function rentalCostAtFullUse(v) {
-  return requireFiniteResult(1e6 * v.hourlyRate / (v.throughputPerAccelerator * SECONDS_PER_HOUR));
+  // Tokens an hour too large for a number would make the cost come out as 0.
+  var tokensPerHour = requireFiniteResult(v.throughputPerAccelerator * SECONDS_PER_HOUR);
+  return requireKept(1e6 * v.hourlyRate / tokensPerHour, v.hourlyRate > 0);
 }
 
 // Metered rental, dollars per million output tokens. Takes no utilization: any u passed in the

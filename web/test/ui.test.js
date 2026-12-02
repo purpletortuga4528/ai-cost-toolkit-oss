@@ -98,7 +98,7 @@ test('a panel that throws is shown as an alert, like the other errors', () => {
   assert.deepStrictEqual(page.uncaught.map(String), []);
   const box = page.byId('c-results').children[0];
   assert.strictEqual(box.className, 'error');
-  assert.strictEqual(box.getAttribute('role'), 'alert');
+  assert.match(page.text('announce'), /Boom/);
   assert.match(page.text('c-results'), /Boom/);
 });
 
@@ -129,6 +129,6 @@ test('a metered panel that throws does not stop the committed panel, and shows a
   assert.strictEqual(thrown, true, 'the forced failure happened');
   assert.deepStrictEqual(page.uncaught.map(String), []);
   assert.match(page.text('m-results'), /Boom/);
-  assert.strictEqual(container.children[0].getAttribute('role'), 'alert');
+  assert.match(page.text('announce'), /Boom/);
   assert.match(page.text('c-results'), /\$2\.22/, 'the committed panel was still rendered');
 });

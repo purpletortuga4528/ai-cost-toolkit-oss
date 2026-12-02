@@ -6,7 +6,8 @@
 // presets.js, and ui.js in one context, as the page loads them. It supports only what ui.js
 // uses: getElementById, createElement, createTextNode, querySelector for a label, and
 // querySelectorAll for 'tbody tr', plus textContent, appendChild, removeChild, firstChild,
-// lastChild, setAttribute, className, value, validity, and addEventListener.
+// lastChild, setAttribute, className, value, validity, addEventListener, and
+// window.addEventListener.
 //
 // It is not a browser: it does not lay anything out or check styles. Browser behavior is
 // checked separately, in headless Chrome and Edge, and noted in the session logs.
@@ -82,23 +83,39 @@ function loadPage() {
       return label;
     }
   };
-  const context = vm.createContext({ document, console });
+  const windowListeners = {};
+  const window = {
+    addEventListener: (type, fn) => { (windowListeners[type] = windowListeners[type] || []).push(fn); }
+  };
+  const context = vm.createContext({ document, console, window });
   for (const file of ['model.js', 'presets.js', 'ui.js']) {
     vm.runInContext(fs.readFileSync(path.join(WEB, file), 'utf8'), context, { filename: file });
   }
 
   // What a browser does with an exception in an event handler: report it and carry on.
   const uncaught = [];
-  function type(id, value) {
-    nodes[id].value = String(value);
-    (nodes[id].listeners.input || []).forEach((fn) => {
-      try { fn({ target: nodes[id] }); } catch (error) { uncaught.push(error); }
+  function fire(listeners, event) {
+    (listeners || []).forEach((fn) => {
+      try { fn(event); } catch (error) { uncaught.push(error); }
     });
   }
+  function type(id, value) {
+    nodes[id].value = String(value);
+    fire(nodes[id].listeners.input, { target: nodes[id] });
+  }
+  // Choosing an option in a select.
+  function choose(id, value) {
+    nodes[id].value = String(value);
+    fire(nodes[id].listeners.change, { target: nodes[id] });
+  }
+  // The window's pageshow event: after the first load, and after Back or Forward.
+  function show() { fire(windowListeners.pageshow, { persisted: false }); }
   return {
     byId: (id) => nodes[id],
     text: (id) => nodes[id].textContent,
     type,
+    choose,
+    show,
     fill(values) { Object.keys(values).forEach((id) => type(id, values[id])); },
     uncaught,
     context

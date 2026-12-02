@@ -32,8 +32,11 @@ test('the result regions are not live regions, so they are not read out on every
   assert.match(html, /<div id="stale-banner" role="status" aria-live="polite">/);
 });
 
-test('errors the page shows are still announced as alerts', () => {
-  assert.match(uiSource, /setAttribute\('role', 'alert'\)/);
+// What reaches the region is tested by behavior in review3-fixes.test.js.
+test('errors the page shows are announced through one alert region in the page markup', () => {
+  assert.strictEqual((html.match(/role="alert"/g) || []).length, 1);
+  assert.match(html, /<div id="announce" class="visually-hidden" role="alert"><\/div>/);
+  assert.match(uiSource, /byId\('announce'\)/);
 });
 
 test('the page says what it needs when JavaScript is off', () => {

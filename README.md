@@ -5,7 +5,7 @@ A command-line tool that reads your own API usage export and shows what share of
 The `web/` folder holds a self-host versus API cost calculator planned for a later release. It is work in progress: it is not part of any released version, it has not been released, and it has not been tested with a screen reader.
 
 ## What it does
-- Reads a usage export, CSV or JSON Lines, with one row per request. Required fields: `model`, `input_tokens`, and `output_tokens`. Optional: `provider`. Other columns are ignored, including a repeated column or one with a blank name; a repeated `model`, `input_tokens`, `output_tokens`, or `provider` column is an error. In a CSV file, a problem in a record that spans several lines is reported at the line the record starts on. Token counts must be whole numbers, zero or more and at most 1,000,000,000,000,000.
+- Reads a usage export, CSV or JSON Lines, with one row per request. Required fields: `model`, `input_tokens`, and `output_tokens`. Optional: `provider`. Other columns are ignored, including a repeated column or one with a blank name; a repeated `model`, `input_tokens`, `output_tokens`, or `provider` column is an error. In a CSV file, a problem in a record that spans several lines is reported at the line the record starts on. Token counts must be whole numbers, zero or more and at most 1,000,000,000,000,000. A line of JSON that gives one of those four names twice is an error. CSV quoting must be correct: an unmatched quote, or text after a closing quote, is refused, because it would pull the following rows into one value. Two stray quotes that happen to form valid CSV cannot be detected, so check the request count the report prints. One CSV value may be at most 131,072 characters, in any column, including an ignored one; a JSON Lines file has no such limit.
 - Reads a price table (TOML) with, for each row: provider, model, band threshold, boundary rule (at or below, or under), whether the upper band prices the whole request or only the tokens beyond the threshold, rates per band, effective-from date, source URL, as-of date, tier, and shelf life in days (30 by default).
 - `aicost report USAGE`: spend by band, the share of spend above each threshold, and the gap between banded cost and headline-rate cost (every request priced at its lower band's rates).
 - `aicost schedule USAGE`: every scheduled price change in the table that touches a model in your usage, with its date and the before and after rates.
@@ -21,7 +21,7 @@ Options shared by all three commands:
 | `--format csv\|jsonl` | Usage file format. Default: decided by the file suffix (`.csv` or `.jsonl`). |
 | `--today YYYY-MM-DD` | Treat this as today's date. Default: the system date. It sets which price rows are in force and which are stale. |
 
-`reprice` also requires `--on YYYY-MM-DD`. Exit codes: 0 on success, 1 when a price or usage file cannot be used (problems are printed on standard error: the first 100, then how many more there are), 2 for a mistake on the command line. Money is shown to four decimals; a nonzero amount under $0.0001 is shown with two significant digits instead (for example `$0.000012`, or `$1.0e-33` beyond 20 decimals), so only a true zero reads `$0.0000`. Percentages are shown to one decimal, so a very small one can read `0.0%`. Text taken from your files (file names, providers, and models) is printed with any character outside printable ASCII shown as a backslash escape.
+`reprice` also requires `--on YYYY-MM-DD`. Exit codes: 0 on success, 1 when a price or usage file cannot be used (problems are printed on standard error: the first 100, then how many more there are), 2 for a mistake on the command line. Money is shown to four decimals; a nonzero amount under $0.0001 is shown with two significant digits instead (for example `$0.000012`, or `$1.0e-33` beyond 20 decimals), so only a true zero reads `$0.0000`. Percentages are shown to one decimal; a nonzero one that would read `0.0%` is shown with two significant digits instead (for example `0.00012%`). Text taken from your files (file names, providers, and models) is printed with any character outside printable ASCII shown as a backslash escape.
 
 Example, on a made-up three-request export (`tests/fixtures/seed_usage.csv`), trimmed:
 
@@ -79,7 +79,7 @@ aicost schedule usage.csv
 aicost reprice usage.csv --on 2027-01-01
 ```
 
-To use your own prices, copy `src/aicost/data/prices.toml`, edit it, and pass it with `--prices`. Every key is validated; an unknown, missing, or invalid key is an error. The problems in a file are reported together: the first 100, then a line such as `and 40 more problems not listed`. A usage file's problems are listed the same way.
+To use your own prices, copy `src/aicost/data/prices.toml`, edit it, and pass it with `--prices`. Every key is validated; an unknown, missing, or invalid key is an error, and one line of the file may hold at most 200 dots (reading very long dotted keys takes minutes). The problems in a file are reported together: the first 100, then a line such as `and 40 more problems not listed`. A usage file's problems are listed the same way.
 
 Price table format: `schema_version = 1` (the whole number 1; `1.0` and `true` are refused), then one `[[price]]` table per row. A scheduled change is a second row for the same model with a later `effective_from`.
 

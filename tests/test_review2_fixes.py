@@ -14,6 +14,7 @@ from pathlib import Path
 from aicost.bandcost import UsageError, parse_usage_csv, price_request, spend_by_band
 from aicost.cli import main
 from aicost.core import PriceTableError, parse_price_table
+from aicost.core.schema import validate_rows
 
 TODAY = datetime.date(2026, 10, 31)
 
@@ -99,10 +100,17 @@ class ValuesThatCannotBePrinted(Case):
                 self.refused_by_the_command(text, f"{name} must be a non-empty string")
 
     def test_a_provider_that_is_a_very_deeply_nested_table(self):
-        # Dotted keys nest tables without recursion in the TOML reader; printing one recursed.
-        text = table("provider" + ".a" * 5000 + " = 1\n", provider=None)
+        # Dotted keys nest tables without recursion in the TOML reader; printing one recursed. A
+        # file can now nest only 200 deep (review 3), so the deeper case is built directly.
+        text = table("provider" + ".a" * 200 + " = 1\n", provider=None)
         self.assertTrue(any("provider must be a non-empty string" in p for p in self.problems(text)))
         self.refused_by_the_command(text, "row 1 (<dict>/m): provider must be a non-empty string")
+        nested = {}
+        for _ in range(100_000):
+            nested = {"a": nested}
+        with self.assertRaises(PriceTableError) as raised:
+            validate_rows([{"provider": nested, "model": "m"}], TODAY)
+        self.assertIn("row 1 (<dict>/m): provider must be a non-empty string", raised.exception.problems)
 
 
 class ExactMoney(Case):

@@ -162,7 +162,7 @@ class CappedPriceProblems(unittest.TestCase):
         self.assertEqual(found[-1], f"and {1 + 60 + 40 * 7 - 100:,} more problems not listed")
 
     def test_the_command_prints_the_cap_and_exits_1(self):
-        code, out, err = run("report", table(*[row(rate="-1")] * 80), HEADER + "m,1,1\n")
+        code, out, err = run("report", table(*[row(model=f"m{i}", rate="-1") for i in range(80)]), HEADER + "m,1,1\n")
         self.assertEqual((code, out), (1, ""))
         lines = err.splitlines()
         self.assertEqual(len(lines), 102)

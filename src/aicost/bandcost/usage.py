@@ -1,10 +1,12 @@
 """Read a usage export: CSV or JSON Lines, one record per API request.
 
 Required fields: model, input_tokens, output_tokens. Optional: provider. Other columns or
-keys are ignored, because real exports carry extras. Token counts must be non-negative
-whole numbers, at most MAX_TOKENS. The problems found in a file are reported together, with
-line numbers: the first 100, then how many more there are. A file the reader cannot read is a reported problem, never an exception. See
-SPEC.md, "Usage export format".
+keys are ignored, because real exports carry extras. A required field or provider given twice,
+as a CSV column or a JSON name, is refused, and so is CSV with an unmatched or misplaced quote.
+Token counts must be non-negative whole numbers, at most MAX_TOKENS. The problems found in a
+file are reported together, with line numbers: the first 100, then how many more there are. A
+file the reader cannot read is a reported problem, never an exception. See SPEC.md, "Usage
+export format".
 """
 
 from __future__ import annotations
@@ -44,6 +46,28 @@ def _parse_json_int(text: str) -> int | _Oversized:
     if len(text.lstrip("-")) > _MAX_DIGITS:
         return _Oversized(negative=text.startswith("-"))
     return int(text)
+
+
+class _Object(dict):
+    """A JSON object that remembers which of the fields the reader uses appeared more than once.
+    json keeps only the last value of a repeated name, which would drop the others unseen."""
+
+    repeated: tuple[str, ...] = ()
+
+
+def _object(pairs: list[tuple[str, Any]]) -> _Object:
+    result = _Object(pairs)
+    if len(result) != len(pairs):
+        counts = Counter(name for name, _ in pairs)
+        result.repeated = tuple(sorted(name for name in _NAMED_FIELDS if counts[name] > 1))
+    return result
+
+
+def _csv_problem(line: int, error: csv.Error) -> str:
+    return (
+        f"line {line}: not valid CSV: {error} (look for an unmatched quote, or a value of more than "
+        f"{csv.field_size_limit():,} characters; JSON Lines has no such limit)"
+    )
 
 
 def _describe(value: Any) -> str:
@@ -136,11 +160,12 @@ def _record(
 def parse_usage_csv(text: str) -> tuple[UsageRecord, ...]:
     """Parse CSV text with a header row. Raises UsageError listing the problems found."""
     problems = Problems()
-    reader = csv.reader(io.StringIO(text))
+    # strict: without it an unmatched quote silently takes the following rows into one field.
+    reader = csv.reader(io.StringIO(text), strict=True)
     try:
         header = next(reader, None)
     except csv.Error as error:
-        raise UsageError([f"line {reader.line_num}: not valid CSV: {error}"]) from error
+        raise UsageError([_csv_problem(1, error)]) from error
     if header is None:
         raise UsageError(["the CSV file is empty; it needs a header row"])
     names = [name.strip() for name in header]
@@ -163,7 +188,7 @@ def parse_usage_csv(text: str) -> tuple[UsageRecord, ...]:
         try:
             fields = next(reader, None)
         except csv.Error as error:
-            problems.append(f"line {line}: not valid CSV: {error}")
+            problems.append(_csv_problem(line, error))
             break
         if fields is None:
             break
@@ -191,7 +216,7 @@ def parse_usage_jsonl(text: str) -> tuple[UsageRecord, ...]:
         if not content.strip():
             continue
         try:
-            raw = json.loads(content, parse_int=_parse_json_int)
+            raw = json.loads(content, parse_int=_parse_json_int, object_pairs_hook=_object)
         except json.JSONDecodeError as error:
             problems.append(f"line {line}: not valid JSON: {safe_text(error.msg)}")
             continue
@@ -200,6 +225,10 @@ def parse_usage_jsonl(text: str) -> tuple[UsageRecord, ...]:
             continue
         if not isinstance(raw, dict):
             problems.append(f"line {line}: each line must be a JSON object")
+            continue
+        if raw.repeated:
+            for name in raw.repeated:
+                problems.append(f"line {line}: repeated key {name!r}")
             continue
         record = _record(raw, line, problems, text_ok=False)
         if record is not None:

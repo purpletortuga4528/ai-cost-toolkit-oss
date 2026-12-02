@@ -5,7 +5,8 @@ ASCII text on standard output: any character in a file name, provider, model, or
 read from a file that is not printable ASCII is shown as a backslash escape. Problems with
 the input files go to standard error and exit code 1: the first 100, then how many more there
 are. Money is rounded for display only (four decimals, or two significant digits for a nonzero
-amount under $0.0001); the arithmetic is exact.
+amount under $0.0001); percentages show one decimal, or two significant digits for a nonzero one
+that would read 0.0. The arithmetic is exact.
 """
 
 from __future__ import annotations
@@ -56,11 +57,21 @@ _TINY_AMOUNT = Decimal("0.0001")
 _MAX_DECIMALS = 20  # beyond this, exponent form (such as 1.0e-33), as on the page
 
 
+def _two_figures(value: Decimal) -> str:
+    """A nonzero value with two significant digits."""
+    places = 1 - value.adjusted()  # adjusted() is the exponent of the first significant digit
+    return f"{value:.{places}f}" if places <= _MAX_DECIMALS else f"{value:.1e}"
+
+
 def _digits(value: Decimal) -> str:
     if value == 0 or abs(value) >= _TINY_AMOUNT:
         return f"{value:,.4f}"
-    places = 1 - value.adjusted()  # adjusted() is the exponent of the first significant digit
-    return f"{value:.{places}f}" if places <= _MAX_DECIMALS else f"{value:.1e}"
+    return _two_figures(value)
+
+
+def _percent_digits(percent: Decimal) -> str:
+    text = f"{percent:.1f}"
+    return _two_figures(percent) if percent and text.lstrip("-") == "0.0" else text
 
 
 def _money(value: Decimal) -> str:
@@ -72,11 +83,11 @@ def _signed_money(value: Decimal) -> str:
 
 
 def _percent(fraction: Decimal) -> str:
-    return f"{fraction * 100:.1f}%"
+    return f"{_percent_digits(fraction * 100)}%"
 
 
 def _signed_percent(fraction: Decimal) -> str:
-    return f"{'+' if fraction >= 0 else '-'}{abs(fraction) * 100:.1f}%"
+    return f"{'+' if fraction >= 0 else '-'}{_percent_digits(abs(fraction) * 100)}%"
 
 
 def _rate(value: Decimal) -> str:

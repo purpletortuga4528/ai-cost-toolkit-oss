@@ -42,6 +42,8 @@
   th { background: var(--panel); }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .floor { font-weight: 700; }
+  /* Read by screen readers, not seen: the alert region repeats messages that are on the page. */
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .scroll { overflow-x: auto; }
   ul.plain { margin: .25rem 0 .25rem 1.25rem; padding: 0; }
   button { font: inherit; padding: .4rem .8rem; border: 1px solid var(--fg); border-radius: .25rem; background: var(--panel); color: var(--fg); cursor: pointer; }
@@ -105,6 +107,7 @@
   </header>
 
   <div id="stale-banner" role="status" aria-live="polite"></div>
+  <div id="announce" class="visually-hidden" role="alert"></div>
 
   <section class="notice" aria-labelledby="notice-title">
     <h2 id="notice-title">Read this first: every owned-hardware result is a floor</h2>
@@ -130,7 +133,7 @@
     <div class="grid">
       <div class="field">
         <label for="api-price">API price, dollars per million output tokens</label>
-        <input id="api-price" type="number" step="any" min="0" inputmode="decimal" aria-describedby="api-hint">
+        <input id="api-price" type="text" inputmode="decimal" aria-describedby="api-hint">
         <p class="hint" id="api-hint">Optional. Enter the price of a model you would actually compare against. It is used for the break-even figures and the comparisons below.</p>
       </div>
     </div>
@@ -142,46 +145,46 @@
     <div class="grid">
       <div class="field">
         <label for="o-tps">Throughput per accelerator, tokens per second</label>
-        <input id="o-tps" type="number" step="any" min="0" inputmode="decimal" aria-describedby="o-tps-hint">
+        <input id="o-tps" type="text" inputmode="decimal" aria-describedby="o-tps-hint">
         <p class="hint" id="o-tps-hint">Output tokens per second for one accelerator, from your own benchmark or a published one.</p>
       </div>
       <div class="field">
         <label for="o-acc">Accelerators</label>
-        <input id="o-acc" type="number" step="1" min="1" inputmode="numeric" aria-describedby="o-acc-hint">
+        <input id="o-acc" type="text" inputmode="numeric" aria-describedby="o-acc-hint">
         <p class="hint" id="o-acc-hint">A whole number. It cancels out of the cost per token, but it sets the totals.</p>
       </div>
       <div class="field">
         <label for="o-price">Unit price, dollars per accelerator</label>
-        <input id="o-price" type="number" step="any" min="0" inputmode="decimal" aria-describedby="o-price-hint">
+        <input id="o-price" type="text" inputmode="decimal" aria-describedby="o-price-hint">
         <p class="hint" id="o-price-hint">What you would pay, from a quote or listing. No preset is offered because manufacturers do not publish prices for these parts.</p>
       </div>
       <div class="field">
         <label for="o-years">Amortization period, years</label>
-        <input id="o-years" type="number" step="any" min="0" inputmode="decimal" value="5" aria-describedby="o-years-hint">
+        <input id="o-years" type="text" inputmode="decimal" value="5" aria-describedby="o-years-hint">
         <p class="hint" id="o-years-hint">Brief 04 uses 5. This is a setting, not a sourced figure.</p>
       </div>
       <div class="field">
         <label for="o-tdp">TDP per accelerator, watts</label>
-        <input id="o-tdp" type="number" step="any" min="0" inputmode="decimal" aria-describedby="o-tdp-hint">
+        <input id="o-tdp" type="text" inputmode="decimal" aria-describedby="o-tdp-hint">
         <p class="hint" id="o-tdp-hint">Rated power, from the vendor's page. Measured draw is usually lower, so this overstates energy.</p>
       </div>
       <div class="field">
         <label for="o-tariff">Electricity tariff, dollars per kWh</label>
-        <input id="o-tariff" type="number" step="any" min="0" inputmode="decimal" aria-describedby="o-tariff-source">
+        <input id="o-tariff" type="text" inputmode="decimal" aria-describedby="o-tariff-source">
         <label for="o-tariff-preset" class="sub">Or choose a preset</label>
         <select id="o-tariff-preset" aria-describedby="o-tariff-source"></select>
         <p class="hint" id="o-tariff-source"></p>
       </div>
       <div class="field">
         <label for="o-pue">PUE, power usage effectiveness</label>
-        <input id="o-pue" type="number" step="any" min="1" inputmode="decimal" aria-describedby="o-pue-source">
+        <input id="o-pue" type="text" inputmode="decimal" aria-describedby="o-pue-source">
         <label for="o-pue-preset" class="sub">Or choose a preset</label>
         <select id="o-pue-preset" aria-describedby="o-pue-source"></select>
         <p class="hint" id="o-pue-source"></p>
       </div>
       <div class="field">
         <label for="o-u">Utilization u, share of the year producing tokens (required)</label>
-        <input id="o-u" type="number" step="any" min="0" max="1" inputmode="decimal" aria-describedby="o-u-hint">
+        <input id="o-u" type="text" inputmode="decimal" aria-describedby="o-u-hint">
         <p class="hint" id="o-u-hint">A number above 0 and up to 1. There is no default: the answer depends on it.</p>
       </div>
     </div>
@@ -217,12 +220,12 @@
     <div class="grid">
       <div class="field">
         <label for="m-rate">Hourly rate, dollars per accelerator-hour</label>
-        <input id="m-rate" type="number" step="any" min="0" inputmode="decimal" aria-describedby="m-rate-hint">
+        <input id="m-rate" type="text" inputmode="decimal" aria-describedby="m-rate-hint">
         <p class="hint" id="m-rate-hint">From the vendor's own price page.</p>
       </div>
       <div class="field">
         <label for="m-tps">Throughput per accelerator, tokens per second</label>
-        <input id="m-tps" type="number" step="any" min="0" inputmode="decimal">
+        <input id="m-tps" type="text" inputmode="decimal">
       </div>
     </div>
     <div id="m-results"></div>
@@ -234,16 +237,16 @@
     <div class="grid">
       <div class="field">
         <label for="c-rate">Committed hourly rate, dollars per accelerator-hour</label>
-        <input id="c-rate" type="number" step="any" min="0" inputmode="decimal" aria-describedby="c-rate-hint">
+        <input id="c-rate" type="text" inputmode="decimal" aria-describedby="c-rate-hint">
         <p class="hint" id="c-rate-hint">The rate for the term you would commit to, from the vendor's own price page.</p>
       </div>
       <div class="field">
         <label for="c-tps">Throughput per accelerator, tokens per second</label>
-        <input id="c-tps" type="number" step="any" min="0" inputmode="decimal">
+        <input id="c-tps" type="text" inputmode="decimal">
       </div>
       <div class="field">
         <label for="c-u">Utilization u of the committed hours (required)</label>
-        <input id="c-u" type="number" step="any" min="0" max="1" inputmode="decimal" aria-describedby="c-u-hint">
+        <input id="c-u" type="text" inputmode="decimal" aria-describedby="c-u-hint">
         <p class="hint" id="c-u-hint">A number above 0 and up to 1.</p>
       </div>
     </div>

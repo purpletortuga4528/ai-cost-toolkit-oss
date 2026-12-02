@@ -208,11 +208,22 @@ test('Brief 04 s8.2: the capital-only floor never exceeds a printed result', () 
   }
 });
 
-test('Brief 04 s8.2: printed p = 1 is never below printed p = u, and equal at u = 1', () => {
+test('Brief 04 s8.2: p = 1 is never below p = u, printed and calculated, and equal at u = 1', () => {
   for (const row of SECTION_8_2) {
     for (const u of [0.05, 0.24, 1]) {
       const printed = row.printed[u];
       assert.ok(printed[1] >= printed[0], row.name + ' u=' + u);
+      // The same inputs through the model. The paper prints no TDP, so 300 W stands in: any
+      // draw above 0 makes p = 1 cost strictly more than p = u when u is below 1.
+      const at = (p) => model.ownedCost({
+        throughputPerAccelerator: row.tps, accelerators: 1, unitPrice: row.price,
+        amortizationYears: 5, tdpWatts: 300, tariff: 0.0917, pue: 1.2, u, p
+      }).costPerMtok;
+      if (u < 1) {
+        assert.ok(at(1) > at(u), row.name + ' u=' + u + ': p = 1 ' + at(1) + ', p = u ' + at(u));
+      } else {
+        assert.strictEqual(at(1), at(u), row.name + ' at u = 1');
+      }
     }
     assert.strictEqual(row.printed[1][0], row.printed[1][1], row.name + ' at u = 1');
   }

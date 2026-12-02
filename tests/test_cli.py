@@ -37,6 +37,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from aicost.cli import main
+from aicost.core import safe_text
 
 FIXTURES = Path(__file__).parent / "fixtures"
 PRICES = FIXTURES / "cli_prices.toml"
@@ -841,7 +842,9 @@ class UntrustedTextIsEscaped(unittest.TestCase):
     def test_plain_ascii_names_are_unchanged(self):
         _, out, _ = run("report", CSV, "--prices", PRICES, "--today", TODAY)
         self.assertIn("example-provider / model-a  (price row effective 2026-01-01, tier A)", out)
-        self.assertIn(f"REPORT: {CSV}", out)
+        # The checkout folder may not be ASCII; the name below it is.
+        self.assertIn(f"REPORT: {safe_text(CSV)}", out)
+        self.assertIn(str(Path("tests", "fixtures", "cli_usage.csv")), out)
 
     def test_output_is_ascii_when_standard_output_cannot_hold_other_characters(self):
         """Finding 3: with output redirected to an ASCII-only stream, a non-ASCII name must not crash."""

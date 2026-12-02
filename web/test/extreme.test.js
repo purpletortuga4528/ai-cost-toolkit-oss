@@ -8,6 +8,9 @@
 // Finding 7: a sensitivity list holds at most 20 values.
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 const model = require('../model.js');
 
 const BASE = {
@@ -113,6 +116,32 @@ test('parseValueList keeps the first 20 values and says it left some out', () =>
   const result = model.parseValueList(twenty.concat([21, 22]).join(', '));
   assert.deepStrictEqual(result, { values: twenty, truncated: true });
   assert.deepStrictEqual(model.parseValueList('1,2,3,4', 2), { values: [1, 2], truncated: true });
+});
+
+// Elapsed time cannot show an early stop (reading everything is quick too), so count the work: the
+// string and pattern calls made while a long list is read, in a separate context so that only the
+// model's own calls are counted.
+test('parseValueList does no work on the pieces after the first one past the limit', () => {
+  const context = vm.createContext({ calls: 0 });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'model.js'), 'utf8'), context);
+  const calls = vm.runInContext(`
+    var text = '1,'.repeat(100000);
+    [[String.prototype, 'split'], [String.prototype, 'trim'], [String.prototype, 'slice'],
+     [String.prototype, 'indexOf'], [String.prototype, 'match'], [String.prototype, 'matchAll'],
+     [RegExp.prototype, 'test'], [RegExp.prototype, 'exec']].forEach(function (pair) {
+      var original = pair[0][pair[1]];
+      pair[0][pair[1]] = function () {
+        var out = original.apply(this, arguments);
+        calls += pair[1] === 'split' ? out.length : 1; // a split costs one for each piece it makes
+        return out;
+      };
+    });
+    var result = parseValueList(text);
+    if (result.values.length !== 20 || result.truncated !== true) { throw new Error('wrong result'); }
+    calls;
+  `, context);
+  // 21 pieces, a few calls each.
+  assert.ok(calls > 0 && calls <= 21 * 6, 'string and pattern calls: ' + calls);
 });
 
 test('parseValueList on a huge pasted list stops early and returns at most 20 values', () => {
