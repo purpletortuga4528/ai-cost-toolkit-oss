@@ -325,17 +325,31 @@ test('every aria-describedby points at an element that exists', () => {
   while ((m = re.exec(html)) !== null) {
     for (const target of m[1].split(/\s+/)) { assert.ok(ids.has(target), 'missing #' + target); }
   }
+  // And the other way round: no hint or source line is left that no field points at.
+  const pointedAt = new Set(Array.from(html.matchAll(/<(?:input|select)\b[^>]*aria-describedby="([^"]+)"/g))
+    .flatMap((found) => found[1].split(/\s+/)));
+  const lines = Array.from(ids).filter((id) => /-(hint|source)$/.test(id));
+  assert.ok(lines.length >= 15, 'expected the hint and source lines, found ' + lines.length);
+  for (const id of lines) { assert.ok(pointedAt.has(id), 'no field is described by #' + id); }
+  // Every field with such a line points at it, the preset lists included.
+  for (const [tag, id] of Array.from(html.matchAll(/<(?:input|select)\b[^>]*\bid="([^"]+)"[^>]*>/g), (f) => [f[0], f[1]])) {
+    for (const suffix of ['-hint', '-source']) {
+      const line = id.replace(/-preset$/, '') + suffix;
+      if (ids.has(line)) { assert.match(tag, new RegExp('aria-describedby="[^"]*\\b' + line + '\\b'), id); }
+    }
+  }
 });
 
 test('every section is named by its heading', () => {
-  const re = /<section\b[^>]*aria-labelledby="([^"]+)"/g;
-  let m;
-  let count = 0;
-  while ((m = re.exec(html)) !== null) {
-    count += 1;
-    assert.match(html, new RegExp('<h2 id="' + m[1] + '"'), 'no heading #' + m[1]);
+  const sections = Array.from(html.matchAll(/<section\b([^>]*)>([\s\S]*?)<\/section>/g));
+  assert.strictEqual(sections.length, (html.match(/<section\b/g) || []).length, 'a section inside a section');
+  assert.ok(sections.length >= 9, 'expected the page sections, found ' + sections.length);
+  for (const [, attributes, body] of sections) {
+    const named = /\saria-labelledby="([^"]+)"/.exec(attributes);
+    assert.ok(named, 'a section with no name: <section' + attributes + '>');
+    assert.match(body, new RegExp('<h2 id="' + named[1] + '"[^>]*>\\s*[^<\\s]'),
+      'no heading with text #' + named[1] + ' inside its section');
   }
-  assert.ok(count >= 7, 'expected the page sections, found ' + count);
 });
 
 test('the display options are three labeled button groups with the allowed values', () => {

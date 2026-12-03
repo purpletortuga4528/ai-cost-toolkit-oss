@@ -79,7 +79,7 @@ aicost schedule usage.csv
 aicost reprice usage.csv --on 2027-01-01
 ```
 
-To use your own prices, copy `src/aicost/data/prices.toml`, edit it, and pass it with `--prices`. Every key is validated; an unknown, missing, or invalid key is an error, and one line of the file may hold at most 200 dots (reading very long dotted keys takes minutes). The problems in a file are reported together: the first 100, then a line such as `and 40 more problems not listed`. A usage file's problems are listed the same way.
+To use your own prices, copy `src/aicost/data/prices.toml`, edit it, and pass it with `--prices`. Every key is validated; an unknown, missing, or invalid key is an error, and the file may be at most 2,000,000 bytes, with at most 50,000 dots in all and 200 on one line (past these, reading a file can take minutes or gigabytes of memory; the bundled table is about 24 KB). The problems in a file are reported together: the first 100, then a line such as `and 40 more problems not listed`. A usage file's problems are listed the same way.
 
 Price table format: `schema_version = 1` (the whole number 1; `1.0` and `true` are refused), then one `[[price]]` table per row. A scheduled change is a second row for the same model with a later `effective_from`.
 

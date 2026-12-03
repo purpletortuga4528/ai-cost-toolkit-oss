@@ -324,6 +324,9 @@
     });
   }
 
+  // One function per preset field that draws the line under it again, leaving the choice as it is.
+  var sourceLines = [];
+
   // Wires one preset select to its number field. Choosing a preset fills the field; typing in
   // the field switches the select back to Custom. The source line under the field names the
   // selected preset and warns when it is stale.
@@ -384,6 +387,7 @@
       onChange();
     });
     showSource();
+    sourceLines.push(showSource);
     return restored;
   }
 
@@ -687,7 +691,18 @@
 
   // ---- start-up ----------------------------------------------------------------------------
 
+  // The page can stay open past midnight, and a preset's age is counted from today. The lines under
+  // the fields and the preset table are drawn again here; renderAll draws the banner and the strip.
+  function followTheDay() {
+    var today = todayIso();
+    if (today === TODAY) { return; }
+    TODAY = today;
+    sourceLines.forEach(function (draw) { draw(); });
+    renderPresetTable();
+  }
+
   function renderAll() {
+    followTheDay();
     messages = [];
     safely('stale-banner', renderStaleBanner);
     safely('o-results', renderOwned, ['s-results']);
@@ -712,10 +727,14 @@
     });
     renderAll();
 
+    // A page left alone is checked once a minute.
+    window.setInterval(function () {
+      if (todayIso() !== TODAY) { renderAll(); }
+    }, 60000);
+
     // Back and reload put field values back after this script has run, with no input event, so
     // draw again whenever the page is shown. A page kept in memory may also be from another day.
     window.addEventListener('pageshow', function () {
-      TODAY = todayIso();
       restored.forEach(function (update) { update(); });
       renderPresetTable();
       renderAll();

@@ -16,7 +16,9 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
   where a cost is below the API price at every utilization, the page says so instead of printing
   `u < 0.001`.
 - A nonzero percentage that would read `0.0%` is printed with two significant digits.
-- A price table with more than 200 dots on one line is refused before it is read.
+- A price table with more than 200 dots on one line is refused before it is read, as is one over
+  2,000,000 bytes or with more than 50,000 dots in all: a file of many long dotted keys needed
+  about 1,400 times its size in memory.
 - Calculator page (`web/`, not in a release): the number fields are text fields that accept plain
   decimal and exponent numbers, the same as the sensitivity boxes. A comma is refused with a
   reason. Errors and warnings are announced through one alert region, only when they change. A
@@ -29,6 +31,9 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
   codes are unchanged.
 
 ### Fixed
+- Calculator page (`web/`, not in a release): a page left open kept the day it was loaded, so a
+  preset that turned stale afterwards was not flagged. It now follows the date, within about a
+  minute when nothing is typed.
 - When the program reading the output stopped early (`aicost report big.csv | head -1`), or a disk
   filled, the command ended with a traceback and exit code 1. It now prints one line and exits
   with the new code 3.

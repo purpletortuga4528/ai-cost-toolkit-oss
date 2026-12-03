@@ -16,6 +16,11 @@ from aicost.core.text import ECHO_LIMIT, safe_text
 # of one took 10 seconds). A key cannot span lines, so a limit on the dots in one line bounds it.
 # No price table needs dotted keys at all; the limit leaves room for dots in notes and URLs.
 MAX_DOTS_PER_LINE = 200
+# tomllib also keeps something for every table and every prefix of a dotted key: over many lines, up
+# to about 1,400 times the file's size in memory. These two limits bound that for the whole file.
+# The shipped table is about 24 KB with about 450 dots.
+MAX_DOTS = 50_000
+MAX_PRICE_FILE_BYTES = 2_000_000  # for text already in memory, the same number of characters
 
 
 def _toml_message(error: tomllib.TOMLDecodeError) -> str:
@@ -30,6 +35,12 @@ def _toml_message(error: tomllib.TOMLDecodeError) -> str:
 def parse_price_table(text: str, today: datetime.date | None = None) -> tuple[PriceRow, ...]:
     """Parse and validate TOML text. Raises PriceTableError listing the problems found."""
     today = today or datetime.date.today()
+    if len(text) > MAX_PRICE_FILE_BYTES:
+        raise PriceTableError(
+            [f"more than {MAX_PRICE_FILE_BYTES:,} characters, too large to read as a price table"])
+    if text.count(".") > MAX_DOTS:
+        raise PriceTableError(
+            [f"more than {MAX_DOTS:,} dots in the file, too many to read as a price table"])
     for number, line in enumerate(text.split("\n"), start=1):
         if line.count(".") > MAX_DOTS_PER_LINE:
             raise PriceTableError([
@@ -66,8 +77,14 @@ def parse_price_table(text: str, today: datetime.date | None = None) -> tuple[Pr
 
 def load_price_table(path: str | Path, today: datetime.date | None = None) -> tuple[PriceRow, ...]:
     """Read a UTF-8 TOML file (a leading byte order mark is accepted) and validate it."""
+    with Path(path).open("rb") as handle:
+        data = handle.read(MAX_PRICE_FILE_BYTES + 1)  # no more than needed to see it is too large
+    if len(data) > MAX_PRICE_FILE_BYTES:
+        raise PriceTableError(
+            [f"larger than {MAX_PRICE_FILE_BYTES:,} bytes, too large to read as a price table"])
     try:
-        text = Path(path).read_text(encoding="utf-8-sig")
+        # Line endings are read as text mode reads them: CRLF and a lone CR become a newline.
+        text = data.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
     except UnicodeDecodeError as error:
         raise PriceTableError([f"not valid UTF-8 (at byte {error.start}): {error.reason}"]) from error
     return parse_price_table(text, today)

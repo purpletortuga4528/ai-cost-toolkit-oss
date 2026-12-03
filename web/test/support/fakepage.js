@@ -6,8 +6,8 @@
 // presets.js, and ui.js in one context, as the page loads them. It supports only what ui.js
 // uses: getElementById, createElement, createTextNode, querySelector for a label, and
 // querySelectorAll for 'tbody tr', plus textContent, appendChild, removeChild, firstChild,
-// lastChild, setAttribute, className, value, validity, addEventListener, and
-// window.addEventListener.
+// lastChild, setAttribute, className, value, validity, addEventListener,
+// window.addEventListener, and window.setInterval.
 //
 // It is not a browser: it does not lay anything out or check styles. Browser behavior is
 // checked separately, in headless Chrome and Edge, and noted in the session logs.
@@ -36,7 +36,17 @@ class FakeNode {
     this.listeners = {};
   }
   get textContent() { return this.ownText + this.children.map((c) => c.textContent).join(''); }
-  set textContent(text) { this.children = []; this.ownText = String(text); }
+  // As in a browser: the children are replaced by one text node (by none for ''), which
+  // firstChild sees and removeChild can take away.
+  set textContent(text) {
+    if (this.tagName === '#text') { this.ownText = String(text); return; }
+    this.children = [];
+    if (String(text) !== '') {
+      const node = new FakeNode('#text');
+      node.ownText = String(text);
+      this.children.push(node);
+    }
+  }
   get firstChild() { return this.children.length ? this.children[0] : null; }
   get lastChild() { return this.children.length ? this.children[this.children.length - 1] : null; }
   appendChild(node) { this.children.push(node); return node; }
@@ -85,13 +95,15 @@ function loadPage() {
       const match = /^label\[for="([^"]+)"\]$/.exec(selector);
       if (!match || !(match[1] in labels)) { return null; }
       const label = new FakeNode('label');
-      label.ownText = labels[match[1]];
+      label.textContent = labels[match[1]];
       return label;
     }
   };
   const windowListeners = {};
+  const timers = [];
   const window = {
-    addEventListener: (type, fn) => { (windowListeners[type] = windowListeners[type] || []).push(fn); }
+    addEventListener: (type, fn) => { (windowListeners[type] = windowListeners[type] || []).push(fn); },
+    setInterval: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }
   };
   const context = vm.createContext({ document, console, window });
   vm.runInContext(CLOCK, context);
@@ -117,7 +129,15 @@ function loadPage() {
   }
   // The window's pageshow event: after the first load, and after Back or Forward.
   function show() { fire(windowListeners.pageshow, { persisted: false }); }
+  // setDay moves the page's clock to another day (month 1 to 12); tick runs the repeating timers once.
+  function setDay(year, month, day) {
+    vm.runInContext(CLOCK.replace('super(2026, 11, 2, 12)', 'super(' + [year, month - 1, day, 12] + ')'), context);
+  }
+  function tick() { fire(timers.map((timer) => timer.fn)); }
   return {
+    setDay,
+    tick,
+    timers,
     byId: (id) => nodes[id],
     text: (id) => nodes[id].textContent,
     type,
