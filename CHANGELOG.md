@@ -29,6 +29,15 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
   codes are unchanged.
 
 ### Fixed
+- When the program reading the output stopped early (`aicost report big.csv | head -1`), or a disk
+  filled, the command ended with a traceback and exit code 1. It now prints one line and exits
+  with the new code 3.
+- A command-line error repeated what was typed as it stood, control characters included, at any
+  length. It is now escaped and cut.
+- Calculator page (`web/`, not in a release): choosing "Custom value" while a preset's number stayed
+  in the field dropped the preset's stale or tier C warning; an error with the same words as one
+  in another panel was not announced (announcements now name the panel); a preset list could
+  select a preset for text such as `0x10` that the results refuse.
 - A TOML error could repeat a whole key from the price file, of any length. It now quotes at most
   80 characters and keeps the line and column.
 - A large price table made the commands slow: matching took time that grew as rows times records.

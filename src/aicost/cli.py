@@ -4,7 +4,8 @@ All three read a price table (TOML) and a usage export (CSV or JSON Lines). Outp
 ASCII text on standard output: any character in a file name, provider, model, or other text
 read from a file that is not printable ASCII is shown as a backslash escape. Problems with
 the input files go to standard error and exit code 1: the first 100, then how many more there
-are. Money is rounded for display only (four decimals, or two significant digits for a nonzero
+are. A command-line mistake is exit code 2, and output that cannot be written (a pipe closed by
+its reader, a full disk) is exit code 3. Money is rounded for display only (four decimals, or two significant digits for a nonzero
 amount under $0.0001); percentages show one decimal, or two significant digits for a nonzero one
 that would read 0.0. The arithmetic is exact.
 """
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import os
 import sys
 from decimal import Decimal
 from importlib.resources import files
@@ -40,9 +42,13 @@ from aicost.core import (
     tier_warnings,
 )
 from aicost.core.money import money_context
+from aicost.core.text import ECHO_LIMIT
 
 BUNDLED_PRICES_NAME = "bundled seed prices (aicost/data/prices.toml)"
 EXIT_INPUT_ERROR = 1
+EXIT_OUTPUT_ERROR = 3  # 2 is argparse's, for a command-line mistake
+# How much of an argument parser's message is shown: it may repeat any number of arguments.
+_MESSAGE_LIMIT = 200
 
 NOTE = (
     "Spend is estimated from the token counts in the export at the rates in the price table. "
@@ -427,11 +433,21 @@ def _date(text: str) -> datetime.date:
     try:
         return datetime.date.fromisoformat(text)
     except ValueError:
-        raise argparse.ArgumentTypeError(f"not a valid date: {text!r} (expected YYYY-MM-DD)") from None
+        shown = text if len(text) <= ECHO_LIMIT else text[:ECHO_LIMIT] + "..."
+        raise argparse.ArgumentTypeError(f"not a valid date: {shown!r} (expected YYYY-MM-DD)") from None
+
+
+class _Parser(argparse.ArgumentParser):
+    """argparse repeats what was typed in its messages. A file name picked up by a wildcard may
+    hold anything, so the message is escaped and cut like other text that is printed. The command
+    parsers are made of this class too."""
+
+    def error(self, message: str):
+        super().error(safe_text(message, _MESSAGE_LIMIT))
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="aicost",
         description=(
             "Check what share of your AI API spend sits above each provider's long-context "
@@ -486,6 +502,37 @@ def _load_prices(args: argparse.Namespace) -> tuple[PriceRow, ...]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        try:
+            return _run(argv)
+        finally:
+            # A failure to write must surface here, not when Python closes the stream on exit.
+            # This also covers --help, which leaves through SystemExit.
+            if sys.stdout is not None:  # there is none under pythonw
+                sys.stdout.flush()
+    except OSError as error:  # reading is handled where it happens, so this is writing
+        return _output_error(error)
+
+
+def _discard(stream) -> None:
+    """Send what is still buffered in `stream` nowhere, or Python tries to write it again on exit,
+    complains, and changes the exit code (the pattern in the signal module's note on SIGPIPE)."""
+    try:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), stream.fileno())
+    except (AttributeError, OSError, ValueError):  # no stream, or one with no file descriptor
+        pass
+
+
+def _output_error(error: OSError) -> int:
+    _discard(sys.stdout)
+    try:
+        print(f"error: the output could not be written: {safe_text(error.strerror or error)}", file=sys.stderr)
+    except OSError:  # standard error goes to the same place
+        _discard(sys.stderr)
+    return EXIT_OUTPUT_ERROR
+
+
+def _run(argv: list[str] | None) -> int:
     args = build_parser().parse_args(argv)
     args.today = args.today or datetime.date.today()
     args.prices_name = str(args.prices) if args.prices is not None else BUNDLED_PRICES_NAME

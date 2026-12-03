@@ -77,9 +77,18 @@
   // and warnings are collected here and written to one alert region (#announce) only when the set
   // of them changes, so a message is not read out again for each keystroke.
   var messages = [];
+  // The panel being drawn. Its name goes before each message: three fields share the label
+  // "Throughput per accelerator", and without it the same words from a second panel would be taken
+  // for the message already there, and not read out.
+  var panel = '';
+  var PANEL_NAMES = {
+    'o-results': 'Owned hardware', 'm-results': 'Metered rental', 'c-results': 'Committed rental'
+  };
 
-  function note(text) {
-    if (messages.indexOf(text) === -1) { messages.push(text); }
+  // shared is for a field that is not any one panel's (the API price): said once, with no name.
+  function note(text, shared) {
+    var said = shared || panel === '' ? text : panel + ': ' + text;
+    if (messages.indexOf(said) === -1) { messages.push(said); }
   }
 
   function announce() {
@@ -89,10 +98,10 @@
   }
 
   // A box of class 'error' or 'warn' holding one paragraph, which is also announced.
-  function messageBox(className, text) {
+  function messageBox(className, text, shared) {
     var box = el('div', null, className);
     box.appendChild(el('p', text));
-    note(text);
+    note(text, shared);
     return box;
   }
 
@@ -189,6 +198,7 @@
   // panels after it still render, so none is left showing numbers from an earlier input.
   // `alsoClear` names panels that depend on this one and must not keep old content.
   function safely(id, render, alsoClear) {
+    panel = PANEL_NAMES[id] || '';
     try {
       render();
     } catch (error) {
@@ -235,7 +245,7 @@
   function apiPriceNote(container) {
     var result = readNumber('api-price');
     if (result.error) {
-      container.appendChild(messageBox('error', 'API price ' + result.error + '.'));
+      container.appendChild(messageBox('error', 'API price ' + result.error + '.', true));
     } else if (result.value !== undefined && result.value <= 0) {
       container.appendChild(el('p', 'API price must be greater than 0 to compare.', 'muted'));
     } else if (result.missing) {
@@ -340,10 +350,12 @@
       }
     }
 
+    // The field is read as the results read it (undefined when empty or not a plain number).
     function matching() {
+      var typed = readNumber(inputId).value;
       var matched = null;
       PRESETS[group].forEach(function (preset) {
-        if (Number(input.value) === preset.value && input.value.trim() !== '') { matched = preset; }
+        if (typed === preset.value) { matched = preset; }
       });
       return matched;
     }
@@ -352,7 +364,7 @@
     // event. A choice that fits the number stays; otherwise the number decides, as when typing.
     function restored() {
       var chosen = presetById(group, select.value);
-      if (!chosen || Number(input.value) !== chosen.value) {
+      if (!chosen || readNumber(inputId).value !== chosen.value) {
         var matched = matching();
         select.value = matched ? matched.id : CUSTOM;
       }
@@ -375,13 +387,18 @@
     return restored;
   }
 
-  function selectedPresets() {
-    var chosen = [];
-    [['tariff', 'o-tariff-preset'], ['pue', 'o-pue-preset']].forEach(function (pair) {
-      var preset = presetById(pair[0], byId(pair[1]).value);
-      if (preset) { chosen.push(preset); }
+  // The presets whose values the two fields use: the one chosen in the list, or, with "Custom value"
+  // chosen, any preset whose number the field still holds. The number is what the results are
+  // worked out from, so its warnings stay with it (as in the sensitivity strip).
+  function presetsInUse() {
+    var inUse = [];
+    [['tariff', 'o-tariff-preset', 'o-tariff'], ['pue', 'o-pue-preset', 'o-pue']].forEach(function (ids) {
+      var chosen = presetById(ids[0], byId(ids[1]).value);
+      if (chosen) { inUse.push(chosen); return; }
+      var typed = readNumber(ids[2]).value;  // undefined when empty or not a number
+      inUse = inUse.concat(PRESETS[ids[0]].filter(function (preset) { return preset.value === typed; }));
     });
-    return chosen;
+    return inUse;
   }
 
   // What to warn about a preset whose value is in use: in a field, or in the sensitivity strip.
@@ -407,7 +424,7 @@
   function renderStaleBanner() {
     var banner = byId('stale-banner');
     var warnings = [];
-    selectedPresets().forEach(function (preset) {
+    presetsInUse().forEach(function (preset) {
       warnings = warnings.concat(presetWarnings(preset));
     });
     if (banner.textContent === warnings.join('')) { return; }
@@ -541,6 +558,7 @@
   function renderSensitivity(inputs) {
     var out = byId('s-results');
     clear(out);
+    panel = 'Sensitivity strip';
     STRIP_AXES.forEach(function (axis) {
       var parsed = parseValueList(byId(axis.input).value);
       var comma = decimalCommaWarning(byId(axis.input).value);

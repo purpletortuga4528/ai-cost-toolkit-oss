@@ -4,13 +4,13 @@ import contextlib
 import datetime
 import io
 import tempfile
-import time
 import unittest
 from decimal import Decimal
 from pathlib import Path
+from unittest import mock
 
 from aicost.cli import main
-from aicost.core import PriceTableError, parse_price_table
+from aicost.core import PriceTableError, parse_price_table, schema
 from aicost.core.schema import validate_rows
 
 D = Decimal
@@ -93,14 +93,24 @@ class LongRatesCostLittle(unittest.TestCase):
 
     def test_a_very_long_integer_rate_is_refused_without_converting_it(self):
         # A hexadecimal integer in a price file may be any length, and converting a long one to
-        # Decimal takes time that grows with the square of its length (seconds at this size).
+        # Decimal takes time that grows with the square of its length (seconds at this size). The
+        # test watches what is converted rather than timing it, so the speed of the machine
+        # decides nothing (review 6: a time limit was too close to the unguarded time).
         huge = 1 << 1_000_000
+        converted = []
+
+        class Watched(Decimal):
+            def __new__(cls, value="0"):
+                converted.append(value)
+                return Decimal(value)
         for value, message in ((huge, "must be at most 1,000,000"), (-huge, "must be finite and not negative")):
             with self.subTest(message=message):
-                started = time.perf_counter()
-                with self.assertRaises(PriceTableError) as raised:
+                converted.clear()
+                with mock.patch.object(schema, "Decimal", Watched), self.assertRaises(PriceTableError) as raised:
                     validate_rows([self.raw(**dict.fromkeys(RATE_KEYS, value))], datetime.date(2026, 10, 31))
-                self.assertLess(time.perf_counter() - started, 2.0)
+                self.assertEqual(len(converted), len(RATE_KEYS))
+                # 1,000,001 needs 20 bits.
+                self.assertLessEqual(max(number.bit_length() for number in converted), 20)
                 self.assertEqual(len(raised.exception.problems), 4)
                 for problem in raised.exception.problems:
                     self.assertIn(message, problem)
