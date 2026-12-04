@@ -240,9 +240,46 @@ class RateLimit(unittest.TestCase):
                 found = problems_for(banded_row(**{name: Decimal("1e999999999")}))
                 self.assertTrue(any(f"{name} must be at most 1,000,000" in p for p in found), found)
 
-    def test_a_tiny_rate_is_fine(self):
-        (row,) = validate_rows([good_row(input_per_mtok=Decimal("1e-999999999"))], TODAY)
-        self.assertEqual(row.input_per_mtok, Decimal("1e-999999999"))
+    def test_the_floor_is_accepted_and_anything_smaller_but_not_zero_is_not(self):
+        # Review 1 (2026-12-02), A1-1. Before, 1e-999999999 was accepted, and a row such as
+        # 1e-999999 overflowed the percent change in `schedule` and printed a million digits.
+        floor = Decimal("0.000001")
+        for ok in (floor, Decimal("0.0000010"), Decimal(0), Decimal("0e-999999"), 0, Decimal("1e-3")):
+            with self.subTest(ok=ok):
+                validate_rows([good_row(input_per_mtok=ok)], TODAY)
+        for bad in (Decimal("0.0000009"), Decimal("1e-7"), Decimal("1e-999999"), Decimal("1e-999999999")):
+            for name in ("input_per_mtok", "output_per_mtok"):
+                with self.subTest(rate=bad, name=name):
+                    found = problems_for(good_row(**{name: bad}))
+                    self.assertEqual(len(found), 1, found)
+                    self.assertIn(f"{name} must be 0 or at least 0.000001 dollars per million tokens", found[0])
+
+    def test_the_upper_band_rates_have_the_same_floor(self):
+        for name in ("input_per_mtok_above", "output_per_mtok_above"):
+            with self.subTest(name=name):
+                found = problems_for(banded_row(**{name: Decimal("1e-999999")}))
+                self.assertTrue(any(f"{name} must be 0 or at least 0.000001" in p for p in found), found)
+
+
+class NamesWithSpaces(unittest.TestCase):
+    """Review 1 (2026-12-02), A1-5: a usage record's provider and model are stripped, so a table
+    value with spaces around it could never match and every request would be silently unpriced."""
+
+    def test_provider_and_model_must_equal_their_stripped_form(self):
+        for name in ("provider", "model"):
+            for bad in ("x ", " x", "\tx", "x\n", "x\u00a0", "x\u3000"):
+                with self.subTest(name=name, value=bad):
+                    found = problems_for(good_row(**{name: bad}))
+                    self.assertEqual(len(found), 1, found)
+                    self.assertIn(f"{name} must not start or end with whitespace", found[0])
+
+    def test_spaces_inside_a_name_are_still_fine(self):
+        (row,) = validate_rows([good_row(provider="my provider", model="model v2")], TODAY)
+        self.assertEqual((row.provider, row.model), ("my provider", "model v2"))
+
+    def test_a_blank_name_keeps_its_own_message(self):
+        found = problems_for(good_row(model="   "))
+        self.assertEqual(found, ["row 1 (example-provider/   ): model must be a non-empty string"])
 
 
 class UntrustedTextInProblems(unittest.TestCase):

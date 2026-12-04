@@ -33,9 +33,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 
 from aicost.cli import main
+from aicost.core import safe_text
 
 FIXTURES = Path(__file__).parent / "fixtures"
 PRICES = FIXTURES / "cli_prices.toml"
@@ -89,12 +91,12 @@ class Report(unittest.TestCase):
                 "  band: threshold 200,000 input tokens; a request at exactly the threshold stays in "
                 "the lower band; the upper band prices the whole request",
                 "  rates, $ per 1M tokens: input $1.00 / $3.00, output $2.00 / $6.00 (lower / upper band)",
-                "  requests: 3, of which 1 above the threshold",
+                "  requests: 3, of which 1 in the upper band",
                 "  tokens: 600,000 input, 20,000 output",
                 "  cost with bands:       $1.2800",
                 "  cost at headline rate: $0.6400",
                 "  gap:                   $0.6400",
-                "  share of spend above the threshold: 75.0%",
+                "  share of spend in the upper band: 75.0%",
             ],
         )
 
@@ -103,19 +105,19 @@ class Report(unittest.TestCase):
         self.assertIn("  band: single band, no threshold", lines)
         self.assertIn("  cost with bands:       $0.6500", lines)
         self.assertIn("  gap:                   $0.0000", lines)
-        self.assertIn("  share of spend above the threshold: n/a (single band)", lines)
+        self.assertIn("  share of spend in the upper band: n/a (single band)", lines)
 
     def test_marginal_under_model_at_the_boundary(self):
         lines = block(self.out, "other-provider / model-c")
-        self.assertIn("  requests: 2, of which 2 above the threshold", lines)
+        self.assertIn("  requests: 2, of which 2 in the upper band", lines)
         self.assertIn("  tokens: 250,000 input, 10,000 output", lines)
         self.assertIn("  cost with bands:       $0.7600", lines)
         self.assertIn("  cost at headline rate: $0.5800", lines)
         self.assertIn("  gap:                   $0.1800", lines)
-        self.assertIn("  share of spend above the threshold: 100.0%", lines)
+        self.assertIn("  share of spend in the upper band: 100.0%", lines)
         self.assertIn(
             "  input tokens priced at the upper rate: 50,002; "
-            "cost at upper-band rates (those tokens plus output): $0.3600",
+            "cost at upper-band rates (those tokens plus the output of upper-band requests): $0.3600",
             lines,
         )
 
@@ -212,7 +214,7 @@ class Schedule(unittest.TestCase):
         code, out, _ = run("schedule", CSV, "--prices", PRICES, "--today", "2027-01-01")
         self.assertEqual(code, 0)
         self.assertIn(
-            "  none: no row in the price table takes effect after today for these models.",
+            "  none: no row in the price table takes effect after today for the models it could check.",
             block(out, "SCHEDULED"),
         )
 
@@ -721,6 +723,50 @@ class FileProblemsAreReportedNotRaised(unittest.TestCase):
         self.assertIn("$2,000,000,000,000,000.0000", out)
 
 
+class TinyRatesAndNames(unittest.TestCase):
+    """Review 1 (2026-12-02), A1-1 and A1-5."""
+
+    USAGE = "model,input_tokens,output_tokens\nm,1000,1\n"
+    LATER = (
+        "[[price]]\nprovider = \"p\"\nmodel = \"m\"\neffective_from = 2027-01-01\n"
+        "input_per_mtok = 1000000\noutput_per_mtok = 1\n"
+        'source_url = "https://example.com/p"\nas_of = 2026-10-31\ntier = "A"\n'
+    )
+
+    def check(self, command, prices_text, fragment):
+        with tempfile.TemporaryDirectory() as directory:
+            prices = write(directory, "p.toml", prices_text)
+            usage = write(directory, "u.csv", self.USAGE)
+            code, out, err = run(command, usage, "--prices", prices, "--today", TODAY)
+        self.assertEqual((code, out), (1, ""))
+        self.assertTrue(err.startswith("error: cannot use "), err)
+        self.assertIn(fragment, err)
+        self.assertNotIn("Traceback", err)
+
+    def test_a_rate_far_below_any_price_is_refused_in_every_command(self):
+        # With the old code `schedule` died with decimal.Overflow and `report` printed a rate of
+        # about a million digits.
+        text = price_table(input_rate="1e-999999") + self.LATER
+        for command in ("report", "schedule"):
+            with self.subTest(command=command):
+                self.check(command, text, "input_per_mtok must be 0 or at least 0.000001")
+
+    def test_a_provider_or_model_with_spaces_is_refused_not_silently_unpriced(self):
+        for field in ("provider", "model"):
+            kwargs = {field: "x "}
+            with self.subTest(field=field):
+                self.check("report", price_table(**kwargs), f"{field} must not start or end with whitespace")
+
+    def test_a_percent_change_that_overflows_prints_n_a(self):
+        # The floor keeps this out of reach from a file; the guard keeps it harmless if it is not.
+        from aicost.cli import _change, _change_text
+
+        tiny, big = Decimal("1E-999999"), Decimal(1_000_000)
+        self.assertEqual(_change(tiny, big), "n/a")
+        self.assertEqual(_change_text(tiny, big), "+$1,000,000.0000 (n/a)")
+        self.assertEqual(_change(Decimal(2), Decimal(3)), "+50.0%")
+
+
 class UntrustedTextIsEscaped(unittest.TestCase):
     """Review 1, findings 2 and 3: file text reaches the terminal only as printable ASCII."""
 
@@ -796,7 +842,9 @@ class UntrustedTextIsEscaped(unittest.TestCase):
     def test_plain_ascii_names_are_unchanged(self):
         _, out, _ = run("report", CSV, "--prices", PRICES, "--today", TODAY)
         self.assertIn("example-provider / model-a  (price row effective 2026-01-01, tier A)", out)
-        self.assertIn(f"REPORT: {CSV}", out)
+        # The checkout folder may not be ASCII; the name below it is.
+        self.assertIn(f"REPORT: {safe_text(CSV)}", out)
+        self.assertIn(str(Path("tests", "fixtures", "cli_usage.csv")), out)
 
     def test_output_is_ascii_when_standard_output_cannot_hold_other_characters(self):
         """Finding 3: with output redirected to an ASCII-only stream, a non-ASCII name must not crash."""
@@ -822,7 +870,7 @@ class CoverageOfBranchesNeverRun(unittest.TestCase):
             usage = write(directory, "u.csv", "model,input_tokens,output_tokens\nmodel-a,0,0\n")
             code, out, err = run("report", usage, "--prices", PRICES, "--today", TODAY)
         self.assertEqual((code, err), (0, ""))
-        self.assertIn("  share of spend above the threshold: n/a (no spend)", out)
+        self.assertIn("  share of spend in the upper band: n/a (no spend)", out)
 
     def schedule(self, first_rates, second_rates, band_change=False):
         def row(effective_from, rates, threshold):

@@ -1,10 +1,10 @@
 """Band arithmetic: what one request costs under a price row.
 
-The count compared with the threshold is the request's input tokens. See SPEC.md, "Band
-arithmetic". These are modeling definitions, not claims about any provider.
+The count compared with the threshold is the request's input tokens. These are modeling
+definitions, not claims about any provider.
 
 Rates are US dollars per million tokens. Cost is tokens times rate divided by 1,000,000 in
-exact Decimal, with no rounding.
+exact Decimal, with no rounding (see core/money.py for the precision that makes this true).
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from aicost.core import PriceRow
+from aicost.core.money import money_context
 
 _MILLION = Decimal(1_000_000)
 
@@ -31,7 +32,8 @@ class RequestCost:
     @property
     def total(self) -> Decimal:
         """Banded cost: input plus output."""
-        return self.input_cost + self.output_cost
+        with money_context():
+            return self.input_cost + self.output_cost
 
 
 def upper_input_tokens(row: PriceRow, input_tokens: int) -> int:
@@ -70,6 +72,11 @@ def price_request(row: PriceRow, input_tokens: int, output_tokens: int) -> Reque
     """
     if input_tokens < 0 or output_tokens < 0:
         raise ValueError("token counts must not be negative")
+    with money_context():
+        return _price(row, input_tokens, output_tokens)
+
+
+def _price(row: PriceRow, input_tokens: int, output_tokens: int) -> RequestCost:
     upper = is_upper_band(row, input_tokens)
     upper_in = upper_input_tokens(row, input_tokens)
     lower_in = input_tokens - upper_in

@@ -3,14 +3,18 @@
 All three read a price table (TOML) and a usage export (CSV or JSON Lines). Output is plain
 ASCII text on standard output: any character in a file name, provider, model, or other text
 read from a file that is not printable ASCII is shown as a backslash escape. Problems with
-the input files go to standard error and exit code 1. Money is rounded to four decimals for
-display only; the arithmetic is exact.
+the input files go to standard error and exit code 1: the first 100, then how many more there
+are. A command-line mistake is exit code 2, and output that cannot be written (a pipe closed by
+its reader, a full disk) is exit code 3. Money is rounded for display only (four decimals, or two significant digits for a nonzero
+amount under $0.0001); percentages show one decimal, or two significant digits for a nonzero one
+that would read 0.0. Money arithmetic is exact.
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime
+import os
 import sys
 from decimal import Decimal
 from importlib.resources import files
@@ -19,11 +23,13 @@ from pathlib import Path
 from aicost.bandcost import (
     BandSpend,
     SpendReport,
+    Unpriced,
     UsageError,
     UsageRecord,
     load_usage,
     spend_by_band,
 )
+from aicost.bandcost.lookup import AMBIGUOUS, UNPRICED, Selector
 from aicost.core import (
     PriceRow,
     PriceTableError,
@@ -35,9 +41,14 @@ from aicost.core import (
     stale_warnings,
     tier_warnings,
 )
+from aicost.core.money import money_context
+from aicost.core.text import ECHO_LIMIT
 
 BUNDLED_PRICES_NAME = "bundled seed prices (aicost/data/prices.toml)"
 EXIT_INPUT_ERROR = 1
+EXIT_OUTPUT_ERROR = 3  # 2 is argparse's, for a command-line mistake
+# How much of an argument parser's message is shown: it may repeat any number of arguments.
+_MESSAGE_LIMIT = 200
 
 NOTE = (
     "Spend is estimated from the token counts in the export at the rates in the price table. "
@@ -48,20 +59,43 @@ NOTE = (
 # ---------------------------------------------------------------- formatting
 
 
+# Under this size a nonzero amount keeps two significant digits instead of four decimals, so that
+# it never prints as $0.0000.
+_TINY_AMOUNT = Decimal("0.0001")
+_MAX_DECIMALS = 20  # beyond this, exponent form (such as 1.0e-33)
+
+
+def _two_figures(value: Decimal) -> str:
+    """A nonzero value with two significant digits."""
+    places = 1 - value.adjusted()  # adjusted() is the exponent of the first significant digit
+    return f"{value:.{places}f}" if places <= _MAX_DECIMALS else f"{value:.1e}"
+
+
+def _digits(value: Decimal) -> str:
+    if value == 0 or abs(value) >= _TINY_AMOUNT:
+        return f"{value:,.4f}"
+    return _two_figures(value)
+
+
+def _percent_digits(percent: Decimal) -> str:
+    text = f"{percent:.1f}"
+    return _two_figures(percent) if percent and text.lstrip("-") == "0.0" else text
+
+
 def _money(value: Decimal) -> str:
-    return f"${value:,.4f}"
+    return f"${_digits(value)}"
 
 
 def _signed_money(value: Decimal) -> str:
-    return f"{'+' if value >= 0 else '-'}${abs(value):,.4f}"
+    return f"{'+' if value >= 0 else '-'}${_digits(abs(value))}"
 
 
 def _percent(fraction: Decimal) -> str:
-    return f"{fraction * 100:.1f}%"
+    return f"{_percent_digits(fraction * 100)}%"
 
 
 def _signed_percent(fraction: Decimal) -> str:
-    return f"{'+' if fraction >= 0 else '-'}{abs(fraction) * 100:.1f}%"
+    return f"{'+' if fraction >= 0 else '-'}{_percent_digits(abs(fraction) * 100)}%"
 
 
 def _rate(value: Decimal) -> str:
@@ -78,7 +112,10 @@ def _boundary_text(row: PriceRow) -> str:
 def _applies_text(row: PriceRow) -> str:
     if row.applies_to == "whole_request":
         return "the upper band prices the whole request"
-    return "the upper band prices only the input tokens beyond the threshold"
+    return (
+        "the upper band prices only the input tokens past the lower band, and the request's output, "
+        "at the upper rates"
+    )
 
 
 def _rates_text(row: PriceRow) -> str:
@@ -102,17 +139,25 @@ def _plural(count: int, word: str) -> str:
 # ---------------------------------------------------------------- matching
 
 
-def _touches(row: PriceRow, record: UsageRecord) -> bool:
-    """Same match rule as price selection: exact model, and provider when the record names one."""
-    return row.model == record.model and (record.provider is None or record.provider == row.provider)
-
-
-def _records_for(row: PriceRow, records: tuple[UsageRecord, ...]) -> list[UsageRecord]:
-    return [record for record in records if _touches(row, record)]
+# A record touches a row by the same rule as price selection: the exact model, and the provider
+# when the record names one. Both functions read the records once, however many rows there are.
 
 
 def _relevant_rows(rows: tuple[PriceRow, ...], records: tuple[UsageRecord, ...]) -> tuple[PriceRow, ...]:
-    return tuple(row for row in rows if _records_for(row, records))
+    """The rows that some record touches, in table order."""
+    touched = {(record.provider, record.model) for record in records}
+    return tuple(row for row in rows if (row.provider, row.model) in touched or (None, row.model) in touched)
+
+
+def _usage_totals(records: tuple[UsageRecord, ...]) -> dict[tuple[str | None, str], list[int]]:
+    """Requests, input tokens, and output tokens for each (provider or None, model)."""
+    totals: dict[tuple[str | None, str], list[int]] = {}
+    for record in records:
+        total = totals.setdefault((record.provider, record.model), [0, 0, 0])
+        total[0] += 1
+        total[1] += record.input_tokens
+        total[2] += record.output_tokens
+    return totals
 
 
 # ---------------------------------------------------------------- shared sections
@@ -183,22 +228,22 @@ def _print_group(group: BandSpend) -> None:
     if row.threshold_tokens is None:
         print(f"  requests: {group.requests:,}")
     else:
-        print(f"  requests: {group.requests:,}, of which {group.requests_upper:,} above the threshold")
+        print(f"  requests: {group.requests:,}, of which {group.requests_upper:,} in the upper band")
     print(f"  tokens: {group.input_tokens:,} input, {group.output_tokens:,} output")
     print(f"  cost with bands:       {_money(group.banded_cost)}")
     print(f"  cost at headline rate: {_money(group.headline_cost)}")
     print(f"  gap:                   {_money(group.gap)}")
     share = group.share_above
     if row.threshold_tokens is None:
-        print("  share of spend above the threshold: n/a (single band)")
+        print("  share of spend in the upper band: n/a (single band)")
     elif share is None:
-        print("  share of spend above the threshold: n/a (no spend)")
+        print("  share of spend in the upper band: n/a (no spend)")
     else:
-        print(f"  share of spend above the threshold: {_percent(share)}")
+        print(f"  share of spend in the upper band: {_percent(share)}")
     if row.applies_to == "marginal":
         print(
             f"  input tokens priced at the upper rate: {group.upper_input_tokens:,}; "
-            f"cost at upper-band rates (those tokens plus output): {_money(group.upper_rate_cost)}"
+            f"cost at upper-band rates (those tokens plus the output of upper-band requests): {_money(group.upper_rate_cost)}"
         )
 
 
@@ -228,39 +273,74 @@ def cmd_report(args: argparse.Namespace, rows: tuple[PriceRow, ...], records: tu
 # ---------------------------------------------------------------- schedule
 
 
-def _previous_row(row: PriceRow, rows: tuple[PriceRow, ...]) -> PriceRow | None:
-    earlier = [
-        other
-        for other in rows
-        if other.provider == row.provider and other.model == row.model and other.effective_from < row.effective_from
-    ]
-    return max(earlier, key=lambda other: other.effective_from, default=None)
+def _previous_rows(rows: tuple[PriceRow, ...]) -> dict[tuple[str, str, datetime.date], PriceRow]:
+    """For each row that replaces one, keyed by (provider, model, effective_from): the row of the
+    same provider and model with the next earlier date."""
+    latest: dict[tuple[str, str], PriceRow] = {}
+    previous = {}
+    for row in sorted(rows, key=lambda row: row.effective_from):
+        key = (row.provider, row.model)
+        if key in latest:
+            previous[(*key, row.effective_from)] = latest[key]
+        latest[key] = row
+    return previous
+
+
+def _percent_change(old: Decimal, new: Decimal) -> str:
+    """The signed percent change from a non-zero `old`, or "n/a" when the arithmetic overflows."""
+    try:
+        return _signed_percent((new - old) / old)
+    except ArithmeticError:
+        return "n/a"
 
 
 def _change(old: Decimal, new: Decimal) -> str:
     if old == 0:
         return "n/a" if new == 0 else "new non-zero rate"
-    return _signed_percent((new - old) / old)
+    return _percent_change(old, new)
+
+
+def _not_matched(
+    rows: tuple[PriceRow, ...], records: tuple[UsageRecord, ...], today: datetime.date
+) -> SpendReport:
+    """The records that do not match one model in the table, on any date: `schedule` has to name
+    them, or its answer reads as covering them."""
+    report = SpendReport(pricing_date=today)
+    select = Selector(rows, today)
+    for record in records:
+        reason = select(record).reason
+        if reason in (UNPRICED, AMBIGUOUS):
+            report.unpriced.append(Unpriced(record=record, reason=reason))
+    return report
 
 
 def cmd_schedule(args: argparse.Namespace, rows: tuple[PriceRow, ...], records: tuple[UsageRecord, ...]) -> int:
+    not_matched = _not_matched(rows, records, args.today)
     scheduled = sorted(
         (row for row in _relevant_rows(rows, records) if row.effective_from > args.today),
         key=lambda row: (row.effective_from, row.provider, row.model),
     )
     print(f"SCHEDULE: {safe_text(args.usage)}")
     print(f"Prices: {safe_text(args.prices_name)}; today is {args.today}")
+    print(f"Requests: {len(records):,} read, {len(not_matched.unpriced):,} not matched to one model in the table")
     _print_warnings(rows, records, args.today)
     print()
     print("SCHEDULED PRICE CHANGES TOUCHING MODELS IN THIS EXPORT")
+    unknown = sum(item.reason == UNPRICED for item in not_matched.unpriced)
     if not scheduled:
-        print("  none: no row in the price table takes effect after today for these models.")
-        print("  This lists only changes recorded in the table; it does not look anything up.")
+        if unknown == len(records):
+            print("  none checked: no request in this export matches a model in the price table.")
+        else:
+            which = "the models it could check" if not_matched.unpriced else "these models"
+            print(f"  none: no row in the price table takes effect after today for {which}.")
+            print("  This lists only changes recorded in the table; it does not look anything up.")
+    previous = _previous_rows(rows)
+    totals = _usage_totals(records)
     for row in scheduled:
         days = (row.effective_from - args.today).days
         print()
         print(f"{row.effective_from}  {_label(row)}  (in {_plural(days, 'day')})")
-        before = _previous_row(row, rows)
+        before = previous.get((row.provider, row.model, row.effective_from))
         if before is None:
             print("  before: no earlier price row for this model in the table")
         else:
@@ -277,13 +357,20 @@ def cmd_schedule(args: argparse.Namespace, rows: tuple[PriceRow, ...], records: 
                 row.applies_to,
             ):
                 print("  the band rule itself changes; compare the two rows in the price table")
-        matched = _records_for(row, records)
+        unnamed = totals.get((None, row.model), [0, 0, 0])
+        named = totals.get((row.provider, row.model), [0, 0, 0])
+        requests, input_tokens, output_tokens = (a + b for a, b in zip(unnamed, named))
         print(
-            f"  your usage for this model: {_plural(len(matched), 'request')}, "
-            f"{sum(r.input_tokens for r in matched):,} input tokens, "
-            f"{sum(r.output_tokens for r in matched):,} output tokens"
+            f"  your usage for this model: {_plural(requests, 'request')}, "
+            f"{input_tokens:,} input tokens, {output_tokens:,} output tokens"
         )
         print(f"  source: {safe_text(row.source_url)} (checked {row.as_of}, tier {row.tier})")
+    _print_unpriced(not_matched, "REQUESTS NOT MATCHED TO ONE MODEL IN THE TABLE")
+    if scheduled and any(item.reason == AMBIGUOUS for item in not_matched.unpriced):
+        print(
+            "  A request that names no provider, for a model under several providers, is counted once "
+            "in each change listed above for that model."
+        )
     print()
     print("Use 'reprice --on DATE' to see what your usage would cost on a given date.")
     return 0
@@ -303,7 +390,7 @@ def _totals_by_model(report: SpendReport) -> dict[tuple[str, str], Decimal]:
 def _change_text(now: Decimal, then: Decimal) -> str:
     text = _signed_money(then - now)
     if now != 0:
-        text += f" ({_signed_percent((then - now) / now)})"
+        text += f" ({_percent_change(now, then)})"
     return text
 
 
@@ -315,7 +402,7 @@ def cmd_reprice(args: argparse.Namespace, rows: tuple[PriceRow, ...], records: t
 
     print(f"REPRICE: {safe_text(args.usage)}")
     print(f"Prices: {safe_text(args.prices_name)}")
-    print(f"Same usage priced in force on {args.today} (now) and on {args.on} (then)")
+    print(f"Same usage priced at the rates in force on {args.today} (now) and on {args.on} (then)")
     _print_warnings(rows, records, args.today, priced_on=args.on)
     print()
     print("COST BY MODEL, with bands")
@@ -352,16 +439,26 @@ def _date(text: str) -> datetime.date:
     try:
         return datetime.date.fromisoformat(text)
     except ValueError:
-        raise argparse.ArgumentTypeError(f"not a valid date: {text!r} (expected YYYY-MM-DD)") from None
+        shown = text if len(text) <= ECHO_LIMIT else text[:ECHO_LIMIT] + "..."
+        raise argparse.ArgumentTypeError(f"not a valid date: {shown!r} (expected YYYY-MM-DD)") from None
+
+
+class _Parser(argparse.ArgumentParser):
+    """argparse repeats what was typed in its messages. A file name picked up by a wildcard may
+    hold anything, so the message is escaped and cut like other text that is printed. The command
+    parsers are made of this class too."""
+
+    def error(self, message: str):
+        super().error(safe_text(message, _MESSAGE_LIMIT))
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="aicost",
         description=(
-            "Check what share of your AI API spend sits above each provider's long-context "
-            "price threshold, which of your models have a scheduled price change, and what "
-            "your usage would cost on a future date."
+            "Check what share of your AI API spend is in a long-context upper price band, "
+            "which of your models have a scheduled price change, and what your usage would "
+            "cost on a future date."
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -388,7 +485,7 @@ def build_parser() -> argparse.ArgumentParser:
             help="treat this as today's date (default: the system date)",
         )
 
-    report = commands.add_parser("report", help="spend by band, share above each threshold, gap to headline cost")
+    report = commands.add_parser("report", help="spend by band, share in each upper band, gap to headline cost")
     common(report)
     report.set_defaults(func=cmd_report)
 
@@ -411,13 +508,44 @@ def _load_prices(args: argparse.Namespace) -> tuple[PriceRow, ...]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        try:
+            return _run(argv)
+        finally:
+            # A failure to write must surface here, not when Python closes the stream on exit.
+            # This also covers --help, which leaves through SystemExit.
+            if sys.stdout is not None:  # there is none under pythonw
+                sys.stdout.flush()
+    except OSError as error:  # reading is handled where it happens, so this is writing
+        return _output_error(error)
+
+
+def _discard(stream) -> None:
+    """Send what is still buffered in `stream` nowhere, or Python tries to write it again on exit,
+    complains, and changes the exit code (the pattern in the signal module's note on SIGPIPE)."""
+    try:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), stream.fileno())
+    except (AttributeError, OSError, ValueError):  # no stream, or one with no file descriptor
+        pass
+
+
+def _output_error(error: OSError) -> int:
+    _discard(sys.stdout)
+    try:
+        print(f"error: the output could not be written: {safe_text(error.strerror or error)}", file=sys.stderr)
+    except OSError:  # standard error goes to the same place
+        _discard(sys.stderr)
+    return EXIT_OUTPUT_ERROR
+
+
+def _run(argv: list[str] | None) -> int:
     args = build_parser().parse_args(argv)
     args.today = args.today or datetime.date.today()
     args.prices_name = str(args.prices) if args.prices is not None else BUNDLED_PRICES_NAME
     try:
         rows = _load_prices(args)
     except PriceTableError as error:
-        return _input_error(args.prices_name, error.problems, _future_hint(error.problems, args.today))
+        return _input_error(args.prices_name, error.problems, _future_hint(error, args.today))
     except OSError as error:
         return _input_error(args.prices_name, [error.strerror or str(error)])
     try:
@@ -426,12 +554,14 @@ def main(argv: list[str] | None = None) -> int:
         return _input_error(args.usage, error.problems)
     except OSError as error:
         return _input_error(args.usage, [error.strerror or str(error)])
-    return args.func(args, rows, records)
+    with money_context():  # the commands add and subtract money too
+        return args.func(args, rows, records)
 
 
-def _future_hint(problems: list[str], today: datetime.date) -> list[str]:
-    """Explain the one cause a user can fix at once: every row was checked after the date in use."""
-    if not problems or not all(problem.endswith(" is in the future") for problem in problems):
+def _future_hint(error: PriceTableError, today: datetime.date) -> list[str]:
+    """Explain the one cause a user can fix at once: every problem is a price checked after the date
+    in use."""
+    if not error.problems or not error.only_future_dates:
         return []
     return [
         f"hint: every problem above is a price checked after {today}, the date in use.",

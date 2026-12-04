@@ -1,10 +1,12 @@
 """Read a usage export: CSV or JSON Lines, one record per API request.
 
 Required fields: model, input_tokens, output_tokens. Optional: provider. Other columns or
-keys are ignored, because real exports carry extras. Token counts must be non-negative
-whole numbers, at most MAX_TOKENS. Every problem found in a file is reported together, with
-line numbers. A file the reader cannot read is a reported problem, never an exception. See
-SPEC.md, "Usage export format".
+keys are ignored, because real exports carry extras. A required field or provider given twice,
+as a CSV column or a JSON name, is refused, and so is CSV with an unmatched opening quote, or
+text after a closing quote. Token counts must be non-negative whole numbers, at most
+MAX_TOKENS. The problems found in a file are reported together, with line numbers: the first
+100, then how many more there are. Bad content raises UsageError; a file that cannot be opened
+raises OSError, which the command reports.
 """
 
 from __future__ import annotations
@@ -13,13 +15,16 @@ import csv
 import io
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from aicost.core.problems import Problems
 from aicost.core.text import ECHO_LIMIT, safe_text
 
 REQUIRED_FIELDS = ("model", "input_tokens", "output_tokens")
+_NAMED_FIELDS = REQUIRED_FIELDS + ("provider",)
 # The most one token count may hold: one quadrillion. A real request is under 10 million
 # tokens; the limit keeps every cost inside exact Decimal arithmetic and means a count is
 # never parsed from thousands of digits.
@@ -41,6 +46,28 @@ def _parse_json_int(text: str) -> int | _Oversized:
     if len(text.lstrip("-")) > _MAX_DIGITS:
         return _Oversized(negative=text.startswith("-"))
     return int(text)
+
+
+class _Object(dict):
+    """A JSON object that remembers which of the fields the reader uses appeared more than once.
+    json keeps only the last value of a repeated name, which would drop the others unseen."""
+
+    repeated: tuple[str, ...] = ()
+
+
+def _object(pairs: list[tuple[str, Any]]) -> _Object:
+    result = _Object(pairs)
+    if len(result) != len(pairs):
+        counts = Counter(name for name, _ in pairs)
+        result.repeated = tuple(sorted(name for name in _NAMED_FIELDS if counts[name] > 1))
+    return result
+
+
+def _csv_problem(line: int, error: csv.Error) -> str:
+    return (
+        f"line {line}: not valid CSV: {error} (look for an unmatched quote, or a value of more than "
+        f"{csv.field_size_limit():,} characters; JSON Lines has no such limit)"
+    )
 
 
 def _describe(value: Any) -> str:
@@ -66,14 +93,16 @@ class UsageRecord:
 
 
 class UsageError(ValueError):
-    """The usage export is invalid. `problems` lists every problem found."""
+    """The usage export is invalid. `problems` lists the first 100 problems found, then one line
+    saying how many more there are."""
 
-    def __init__(self, problems: list[str]):
-        self.problems = list(problems)
+    def __init__(self, problems: list[str] | Problems):
+        found = problems if isinstance(problems, Problems) else Problems(problems)
+        self.problems = found.listed()
         super().__init__("; ".join(self.problems))
 
 
-def _count(value: Any, name: str, line: int, problems: list[str], text_ok: bool) -> int | None:
+def _count(value: Any, name: str, line: int, problems: Problems, text_ok: bool) -> int | None:
     """Accept a non-negative whole number: CSV text of ASCII digits, or a JSON integer.
 
     `text_ok` is true for CSV, where every field is text. In JSON Lines a string is rejected.
@@ -103,7 +132,7 @@ def _count(value: Any, name: str, line: int, problems: list[str], text_ok: bool)
 
 
 def _record(
-    raw: dict[str, Any], line: int, problems: list[str], text_ok: bool
+    raw: dict[str, Any], line: int, problems: Problems, text_ok: bool
 ) -> UsageRecord | None:
     start = len(problems)
     model = raw.get("model")
@@ -129,17 +158,21 @@ def _record(
 
 
 def parse_usage_csv(text: str) -> tuple[UsageRecord, ...]:
-    """Parse CSV text with a header row. Raises UsageError listing every problem."""
-    problems: list[str] = []
-    reader = csv.reader(io.StringIO(text))
+    """Parse CSV text with a header row. Raises UsageError listing the problems found."""
+    problems = Problems()
+    # strict: without it an unmatched quote silently takes the following rows into one field.
+    reader = csv.reader(io.StringIO(text), strict=True)
     try:
         header = next(reader, None)
     except csv.Error as error:
-        raise UsageError([f"line {reader.line_num}: not valid CSV: {error}"]) from error
+        raise UsageError([_csv_problem(1, error)]) from error
     if header is None:
         raise UsageError(["the CSV file is empty; it needs a header row"])
     names = [name.strip() for name in header]
-    for name in sorted({n for n in names if names.count(n) > 1}):
+    # A repeated or blank-named extra column is ignored like any other extra column. A repeated
+    # required column or provider is refused, because it is unclear which one to read.
+    counts = Counter(names)  # one pass: a header may hold very many columns
+    for name in sorted(n for n in _NAMED_FIELDS if counts[n] > 1):
         problems.append(f"header: duplicate column {name!r}")
     for name in REQUIRED_FIELDS:
         if name not in names:
@@ -149,14 +182,16 @@ def parse_usage_csv(text: str) -> tuple[UsageRecord, ...]:
 
     records: list[UsageRecord] = []
     while True:
+        # A record can span several physical lines (a quoted field holding a newline). Report the
+        # line it starts on: reader.line_num counts the lines read so far.
+        line = reader.line_num + 1
         try:
             fields = next(reader, None)
         except csv.Error as error:
-            problems.append(f"line {reader.line_num}: not valid CSV: {error}")
+            problems.append(_csv_problem(line, error))
             break
         if fields is None:
             break
-        line = reader.line_num
         if not fields or (len(fields) == 1 and not fields[0].strip()):  # a blank line
             continue
         if len(fields) != len(names):
@@ -175,13 +210,13 @@ def parse_usage_csv(text: str) -> tuple[UsageRecord, ...]:
 
 def parse_usage_jsonl(text: str) -> tuple[UsageRecord, ...]:
     """Parse JSON Lines text (one object per line, blank lines and whitespace-only lines skipped)."""
-    problems: list[str] = []
+    problems = Problems()
     records: list[UsageRecord] = []
     for line, content in enumerate(text.split("\n"), start=1):
         if not content.strip():
             continue
         try:
-            raw = json.loads(content, parse_int=_parse_json_int)
+            raw = json.loads(content, parse_int=_parse_json_int, object_pairs_hook=_object)
         except json.JSONDecodeError as error:
             problems.append(f"line {line}: not valid JSON: {safe_text(error.msg)}")
             continue
@@ -190,6 +225,10 @@ def parse_usage_jsonl(text: str) -> tuple[UsageRecord, ...]:
             continue
         if not isinstance(raw, dict):
             problems.append(f"line {line}: each line must be a JSON object")
+            continue
+        if raw.repeated:
+            for name in raw.repeated:
+                problems.append(f"line {line}: repeated key {name!r}")
             continue
         record = _record(raw, line, problems, text_ok=False)
         if record is not None:
