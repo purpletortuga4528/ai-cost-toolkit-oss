@@ -84,7 +84,7 @@
   <header>
     <h1>Self-host versus API cost calculator</h1>
     <p>Prices self-hosted inference per million output tokens and sets it beside an API price, with utilization as a required input. It does not recommend self-hosting or an API.</p>
-    <p class="muted">Runs in this page only. It makes no network request. Stores only your display choices (theme, contrast, font) in this browser. Nothing leaves the page. The formulas are the ones printed in Brief 04, section 8.1.</p>
+    <p class="muted">It runs in this page only, makes no network request, and stores only your display choices (theme, contrast, font) in this browser. Nothing leaves the page. The owned-hardware formulas are the ones printed in Brief 04, section 8.1; the rental and break-even figures follow from them and from section 9.</p>
     <section class="display-options" aria-labelledby="display-title">
       <h2 id="display-title">Display options</h2>
       <div class="group" role="group" aria-label="Theme">
@@ -125,7 +125,7 @@
       <li>safety maintenance</li>
     </ul>
     <p>It also does not price capability equivalence: whether the self-hosted model does the same job as the API model you compare it with. Brief 04 does not price this and says it does not believe it can be priced from public information.</p>
-    <p>Throughput is a figure you supply. A saturated benchmark throughput overstates what a real request pattern achieves, so every result here is also a floor in that sense.</p>
+    <p>Throughput is a figure you supply. If it is a saturated-batch benchmark figure, a real request pattern costs more per token than the results here, so they are floors in that sense too.</p>
   </section>
 
   <section aria-labelledby="api-title">
@@ -156,7 +156,7 @@
       <div class="field">
         <label for="o-price">Unit price, dollars per accelerator</label>
         <input id="o-price" type="text" aria-describedby="o-price-hint">
-        <p class="hint" id="o-price-hint">What you would pay, from a quote or listing. No preset is offered because manufacturers do not publish prices for these parts.</p>
+        <p class="hint" id="o-price-hint">What you would pay, from a quote or listing. No preset is offered: Brief 04 found no manufacturer or board partner price for any of the eleven parts in its benchmark field.</p>
       </div>
       <div class="field">
         <label for="o-years">Amortization period, years</label>
@@ -166,7 +166,7 @@
       <div class="field">
         <label for="o-tdp">TDP per accelerator, watts</label>
         <input id="o-tdp" type="text" aria-describedby="o-tdp-hint">
-        <p class="hint" id="o-tdp-hint">Rated power, from the vendor's page. Measured draw is usually lower, so this overstates energy.</p>
+        <p class="hint" id="o-tdp-hint">Rated power, from the vendor's page. Measured draw may be lower, in which case this overstates energy, and the floor holds only for the other terms.</p>
       </div>
       <div class="field">
         <label for="o-tariff">Electricity tariff, dollars per kWh</label>
@@ -255,7 +255,7 @@
 
   <section aria-labelledby="sources-title">
     <h2 id="sources-title">Preset sources</h2>
-    <p>Each preset shows where it came from, the day it was read, its tier, and its shelf life. The page warns when a preset's value, in a field or in the sensitivity strip, is older than its shelf life. Tier A: checked against the primary source. Tier B: a named credible source, or the primary source read through a copy. Tier C: a single contested source. A scenario value reproduces a published analysis and is not a market figure.</p>
+    <p>Each preset shows where it came from, the day it was read, its tier, and its shelf life. The page warns when a preset's value, in a field or in the sensitivity strip, is older than its shelf life. Tier A: checked against the primary source. Tier B: a named, credible secondary source, not confirmed against the primary, or the primary source read through a copy. Tier C: a single, self-interested, or contested source. A scenario value reproduces a published analysis and is not a market figure.</p>
     <div id="presets-table" class="scroll"></div>
   </section>
 
@@ -263,8 +263,8 @@
     <h2 id="limits-title">What this is not</h2>
     <ul class="plain">
       <li>It is not a recommendation to self-host or to use an API. Brief 04 says no version of this analysis can say which to choose.</li>
-      <li>It is not a forecast. A floor is the lowest cost the model can reach, not the cost you will pay.</li>
-      <li>It would be shown wrong by measured results: a measured power draw below the TDP, a measured throughput for your request pattern, or an invoice that differs from the model.</li>
+      <li>It is not a forecast. A floor is a lower bound on the cost, not the cost you will pay.</li>
+      <li>It would be shown wrong by measured results: a measured power draw below the TDP, a measured throughput for your request pattern, or total costs below the figure shown.</li>
     </ul>
   </section>
 </main>

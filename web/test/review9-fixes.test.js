@@ -15,8 +15,9 @@ function shown(price, changes) {
   return page;
 }
 
-// Every place that says the price back. A hourly rate of 0 gives the third committed wording,
-// and a very low price the "not reachable" one.
+// The break-even and ratio wordings that say the price back (the sentence for a ratio that cannot
+// be shown has its own test below). An hourly rate of 0 gives the third committed wording, and a
+// very high one the "not reachable" one.
 function saidBack(price) {
   const texts = [];
   for (const changes of [{}, { 'c-rate': '0' }, { 'c-rate': '1000000' }]) {
@@ -52,7 +53,7 @@ Object.keys(CASES).forEach((price) => {
   });
 });
 
-test('1: all five wordings are among those checked', () => {
+test('1: five wordings are among those checked', () => {
   const all = [{}, { 'c-rate': '0' }, { 'c-rate': '1000000' }].map((changes) => {
     const page = shown('1.405', changes);
     return page.text('o-results') + page.text('m-results') + page.text('c-results');
@@ -62,4 +63,10 @@ test('1: all five wordings are among those checked', () => {
   assert.match(all, /There is no break-even utilization against \$1\.405:/);
   assert.match(all, /Break-even utilization against \$1\.405: u/);
   assert.match(all, /Break-even against \$1\.405 is not reachable/);
+});
+
+test('1: the sentence for a ratio that cannot be shown says the price back with a dollar sign', () => {
+  const page = shown('1e-300', { 'm-rate': '1e10', 'm-tps': '1' });
+  assert.match(page.text('m-results'),
+    /The API price you entered \(\$1\.0e-300 per million output tokens\) is too small to compare with: the ratio is too large to show\./);
 });

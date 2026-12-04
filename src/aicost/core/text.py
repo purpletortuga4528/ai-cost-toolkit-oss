@@ -2,9 +2,9 @@
 
 Names, file paths, and values in a usage export or a price table come from files that may
 not be the user's own. Printed as they are, an escape sequence in them can move the cursor,
-clear the screen, or set the window title, and a character the output stream cannot encode
-(for example any non-ASCII character on a Windows console redirected to a file) raises an
-error. `safe_text` turns every character outside printable ASCII into a backslash escape.
+clear the screen, or set the window title, and a character the output encoding lacks (many
+non-ASCII characters, on a Windows console redirected to a file) raises an error.
+`safe_text` turns every character outside printable ASCII into a backslash escape.
 """
 
 from __future__ import annotations

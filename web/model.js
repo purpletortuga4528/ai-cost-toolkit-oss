@@ -1,14 +1,14 @@
-// Self-host versus API cost model, owned hardware only (Part 1.2, session s07).
+// Self-host versus API cost model (Part 1.2).
 //
-// The arithmetic is the one printed in Brief 04, section 8.1, with u the fraction of the year
-// producing tokens and p the fraction of the year powered:
+// The owned-hardware arithmetic is the one printed in Brief 04, section 8.1, with u the fraction
+// of the year producing tokens and p the fraction of the year powered:
 //
 //   tokens_per_year  = throughput_per_accelerator x accelerators x 3600 x 8760 x u
 //   capital_per_year = unit_price x accelerators / amortization_years
 //   energy_kWh_year  = TDP_per_accelerator x accelerators / 1000 x 8760 x p
 //   cost_per_Mtok    = 1e6 x (capital_per_year + energy_kWh_year x tariff x PUE) / tokens_per_year
 //
-// Every result is a floor: it leaves out host systems, networking, storage, redundancy, space,
+// Every owned-hardware result is a floor: it leaves out host systems, networking, storage, redundancy, space,
 // cooling capital, bandwidth, license compliance, operating labor, and safety maintenance.
 //
 // This is a classic script, not an ES module, so a page opened from a local file can load it.
@@ -109,7 +109,7 @@ function ownedCost(inputs) {
   };
 }
 
-// The two columns of the paper's section 8.2 table for one u: p = u (never idle powered) and
+// The two columns of the paper's section 8.2 table for one u: p = u (never powered while idle) and
 // p = 1 (powered all year). Takes the same inputs as ownedCost without p; a supplied p is an
 // error, so this function cannot be used to set p below u.
 function ownedCostRange(inputs) {
@@ -138,7 +138,7 @@ function ownedCostRange(inputs) {
 // A metered offer is billed for the hours used, so its cost per token does not depend on
 // utilization. A committed offer is billed for the whole term whether used or not, so its cost
 // per token scales with 1 / u like owned capital. They are separate functions on purpose: the
-// paper records that putting them in one table, by dividing an hourly rate by a duty cycle,
+// paper says the two must never share a table, and that dividing an hourly rate by a duty cycle
 // "treats an hourly rental as a year-long commitment". Throughput is the saturated-batch
 // benchmark figure, so rental results inherit the arrival-rate problem named in sections 8.3
 // and 9.2.
@@ -263,7 +263,7 @@ function ownedBreakEven(inputs) {
 // value the model rejects throws, as ownedCostRange does.
 var SENSITIVITY_AXES = ['pue', 'tariff', 'amortizationYears'];
 
-// The most values one sensitivity list may hold. The shipped defaults have three; 20 rows is a
+// The most values one sensitivity list may hold. The shipped defaults have at most three; 20 rows is a
 // table a person can read, and it bounds the work done on every keystroke.
 var MAX_SENSITIVITY_VALUES = 20;
 
@@ -296,7 +296,7 @@ function parseValueList(text, max) {
     if (piece === '') { continue; }
     var value = PLAIN_NUMBER.test(piece) ? Number(piece) : NaN;
     var shown = '"' + (piece.length > 30 ? piece.slice(0, 30) + '...' : piece) + '" ';
-    if (!isFinite(value)) { return { error: shown + 'is not a number' }; }
+    if (!isFinite(value)) { return { error: shown + 'is not a number this page can hold' }; }
     if (lostAsZero(piece, value)) { return { error: shown + TOO_SMALL }; }
     if (values.length === limit) { return { values: values, truncated: true }; }
     values.push(value + 0); // -0 becomes 0

@@ -6,8 +6,9 @@
 //   - "hand-computed": worked out on paper from the formulas printed in Brief 04, section 8.1,
 //     with round inputs chosen here. These are not published values.
 //   - "Brief 04, section 8.2": printed in the paper's table (Server scenario, five-year
-//     amortization, industrial tariff, PUE 1.2). The paper prints no TDP. Two rows (the Arc
-//     Pro B60 and the MI355X) have a TDP read from the vendor's own page on 2026-11-01 and
+//     amortization, industrial tariff, PUE 1.2). The section 8.2 table prints no TDP (section
+//     6.1 prints board power for two cards). Two rows (the Arc Pro B60 and the MI355X) have a
+//     TDP read from the vendor's own page on 2026-11-01 and
 //     reproduce every printed value, so they are golden tests. The other rows have no
 //     TDP read from a vendor page yet, so the 8.2 tests check only what the printed inputs
 //     support: the capital-only floor cannot exceed a printed result (to its printed

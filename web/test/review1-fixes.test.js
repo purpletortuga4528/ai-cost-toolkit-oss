@@ -26,7 +26,7 @@ test('A1-8: a list accepts plain decimal and exponent numbers', () => {
 test('A1-8: hex, octal, binary, Infinity, separators, and half-numbers are not numbers', () => {
   for (const bad of ['0x10', '0X1F', '0b11', '0o7', 'Infinity', '-Infinity', '1_000', '1e', 'e5', '.', '+', '-',
     '1.2.3', '1e5.5', '--1', '1 2', '0x', '1e999', '١٢']) {
-    assert.deepStrictEqual(model.parseValueList('1, ' + bad), { error: '"' + bad + '" is not a number' }, bad);
+    assert.deepStrictEqual(model.parseValueList('1, ' + bad), { error: '"' + bad + '" is not a number this page can hold' }, bad);
   }
 });
 
@@ -71,7 +71,7 @@ test('A1-8: the page shows the warning and the two values it read', () => {
 test('A1-8: the page refuses 0x10 in a box instead of reading 16', () => {
   const page = pageWithInputs();
   page.type('s-pue', '1.2, 0x10');
-  assert.match(page.text('s-results'), /PUE: "0x10" is not a number/);
+  assert.match(page.text('s-results'), /PUE: "0x10" is not a number this page can hold/);
 });
 
 // ---- A1-6: a small break-even utilization ----------------------------------------------------

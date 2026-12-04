@@ -1,20 +1,24 @@
 # Contributing
 
 Issues are turned off for this repository. Pull requests are welcome and are reviewed on a
-best-effort basis, so there is no promised response time. This may change after the first
-release.
+best-effort basis, so there is no promised response time. This may change.
 
 ## Data corrections
 A wrong or stale price is the most useful contribution. Open a pull request that changes the
 row in `src/aicost/data/prices.toml`, and say in the description which provider page you read
 and on what date. Please read the provider's own page, not a summary of it. Update the row's
 `source_url`, `as_of`, `tier`, and `shelf_life_days` to match what you checked, and keep the
-page's wording in `notes` where the row depends on it. If you cannot open a pull request,
-there is no other channel for corrections in the first release.
+page's wording in `notes` where the row depends on it. `tests/test_seed_data.py` pins parts of
+the seed rows (the check date, the shelf life, the tier, the address the Google rows cite, and
+some rates), so a data change usually needs that test updated too, and the table in the README
+under "Data and sources" needs the same change. If you cannot open a pull request, there is no
+other channel for corrections at present.
 
 ## Code changes
-The code needs Python 3.12 or newer and uses only the standard library. Run the tests with
-`python -m unittest discover -s tests` from the repository root. A change to how a price is
+The command-line tool needs Python 3.12 or newer and uses only the standard library. From the
+repository root, first install with `python -m pip install -e .`, then run the tests with
+`python -m unittest discover -s tests`. The calculator page in `web/` is JavaScript; run its
+tests with `node --test` from `web/`. A change to how a price is
 computed needs a test with a hand-worked expected value, including a request exactly at the
 threshold when the change touches the band rule.
 

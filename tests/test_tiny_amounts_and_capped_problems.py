@@ -90,7 +90,7 @@ class TinyAmounts(unittest.TestCase):
         self.assertEqual(out.count("  cost with bands:       $0.0000040"), 2)  # the row and the total
         self.assertEqual(out.count("  cost at headline rate: $0.0000020"), 2)
         self.assertEqual(out.count("  gap:                   $0.0000020"), 2)
-        self.assertIn("cost at upper-band rates (those tokens plus output): $0.0000030", out)
+        self.assertIn("cost at upper-band rates (those tokens plus the output of upper-band requests): $0.0000030", out)
 
     def test_a_negative_gap(self):
         code, out, _ = run("report", table(row(rate="3", extra=marginal("1"))), HEADER + "m,2,0\n")

@@ -21,7 +21,7 @@ Options shared by all three commands:
 | `--format csv\|jsonl` | Usage file format. Default: decided by the file suffix (`.csv` or `.jsonl`). |
 | `--today YYYY-MM-DD` | Treat this as today's date. Default: the system date. It sets which price rows are in force and which are stale. |
 
-`reprice` also requires `--on YYYY-MM-DD`. Exit codes: 0 on success, 1 when a price or usage file cannot be used (problems are printed on standard error: the first 100, then how many more there are), 2 for a mistake on the command line, 3 when the output cannot be written (for example, the program reading it, such as `head`, stopped early). Money is shown to four decimals; a nonzero amount under $0.0001 is shown with two significant digits instead (for example `$0.000012`, or `$1.0e-33` beyond 20 decimals), so only a true zero reads `$0.0000`. Percentages are shown to one decimal; a nonzero one that would read `0.0%` is shown with two significant digits instead (for example `0.00012%`). Text taken from your files (file names, providers, and models) is printed with any character outside printable ASCII shown as a backslash escape, as is anything repeated from the command line in an error.
+`reprice` also requires `--on YYYY-MM-DD`. Exit codes: 0 on success, 1 when a price or usage file cannot be used (problems are printed on standard error: the first 100, then how many more there are), 2 for a mistake on the command line, 3 when the output cannot be written (for example, the program reading it, such as `head`, stopped early). Costs are shown to four decimals; a nonzero amount under $0.0001 is shown with two significant digits instead (for example `$0.000012`, or `$1.0e-33` beyond 20 decimals), so only a true zero reads `$0.0000`. Percentages are shown to one decimal; a nonzero one that would read `0.0%` is shown with two significant digits instead (for example `0.00012%`). Text taken from your files (file names, providers, and models) is printed with any character outside printable ASCII shown as a backslash escape, as is anything repeated from the command line in an error.
 
 Example, on a made-up three-request export (`tests/fixtures/seed_usage.csv`), trimmed:
 
@@ -30,11 +30,11 @@ $ aicost report seed_usage.csv --today 2026-12-01
 anthropic / claude-haiku-5-5  (price row effective 2026-10-31, tier A)
   band: threshold 100,000 input tokens; a request at exactly the threshold stays in the lower band; the upper band prices the whole request
   rates, $ per 1M tokens: input $0.10 / $0.50, output $0.50 / $2.50 (lower / upper band)
-  requests: 2, of which 1 above the threshold
+  requests: 2, of which 1 in the upper band
   cost with bands:       $0.0900
   cost at headline rate: $0.0300
   gap:                   $0.0600
-  share of spend above the threshold: 83.3%
+  share of spend in the upper band: 83.3%
 ```
 
 ## What it does not do
@@ -48,7 +48,7 @@ The app is not an invoice, a billing reconciliation, or a forecast. It does not 
 - Two rules rest on less than a plain statement. Google's Gemini API pricing page, as read on 2026-12-01, shows a 200k band for Gemini 3.1 Pro Preview and Gemini 2.5 Pro but does not say whether the higher rate covers the whole request. The `whole_request` setting on those two rows comes from Google's separate Vertex AI pricing page, which says all tokens are charged at the long-context rate above 200K. And no OpenAI or Google page defines "K". This project reads K as 1,000, so 272K is 272,000 and 200k is 200,000. If a provider meant 1,024 per K, the thresholds would be 278,528 and 204,800, and requests between the two counts would be banded wrongly.
 
 What would show its output wrong:
-- A provider invoice for a period of usage that is entirely on models in the table, with no cache, batch, or regional pricing, that differs from the report's cost with bands by more than rounding.
+- A provider invoice for a period of usage that is entirely on models in the table, with no cache, batch, flex, or regional pricing and no tool charges, credits, or taxes, that differs from the report's cost with bands by more than rounding.
 - A request exactly at a threshold that the provider bills in the other band from the one the row's boundary rule gives.
 - A banded row where the provider charges the higher rate only on the tokens beyond the threshold, but the row says `whole_request` (or the reverse). The Claude Haiku 5.5 row's `whole_request` setting rests on Anthropic's pricing page, which lists rates "for prompts up to 100,000 tokens" and "for prompts over 100,000 tokens" and says a request over the threshold "pays higher prices". The page does not use the words "whole request"; the row reads that sentence as pricing both the input and the output of such a request at the higher rates. The two Gemini Pro rows rest on the Vertex AI page, as described above. The OpenAI rows rest on each model page's "for the full request" (GPT-5.5 and GPT-5.4: "for the full session").
 - A provider page whose current price differs from the row. Prices change, and a row older than its shelf life triggers a warning unless it has been replaced, but a change inside the shelf life will not.
@@ -87,7 +87,7 @@ Price table format: `schema_version = 1` (the whole number 1; `1.0` and `true` a
 | --- | --- |
 | `provider`, `model` | Required text, with no space or other whitespace at the start or end (your usage file's values are trimmed, so a row with trailing spaces could never match). |
 | `effective_from` | Required TOML date. |
-| `input_per_mtok`, `output_per_mtok` | Required, US dollars per million tokens: 0, or at least 0.000001 and at most 1,000,000, with at most 28 significant digits. The rates at or below the threshold, or the only band. Money is calculated exactly and rounded only for display. |
+| `input_per_mtok`, `output_per_mtok` | Required, US dollars per million tokens: 0, or at least 0.000001 and at most 1,000,000, with at most 28 significant digits. The rates for the lower band (see `boundary`), or the only band. Money is calculated exactly and rounded only for display. |
 | `threshold_tokens`, `boundary`, `applies_to`, `input_per_mtok_above`, `output_per_mtok_above` | All present (two bands) or all absent (one band). `boundary` is `at_or_below` or `under`; `applies_to` is `whole_request` or `marginal`. The count compared with the threshold is the request's input tokens. `threshold_tokens` is a positive whole number of at most 1,000,000,000,000,000. The `_above` rates follow the same limits as the lower-band rates. |
 | `source_url`, `as_of`, `tier` | Required. `source_url` is an http or https URL. `as_of` is the date you read the source and may not be in the future. `tier` is `A`, `B`, or `C`; `C` produces a warning. |
 | `shelf_life_days` | Optional, 30 by default. A row is stale when today minus `as_of` is greater than this. A stale row raises no warning once a later row for the same provider and model has taken effect, except in `reprice` when it prices the `--on` date. |
@@ -101,7 +101,7 @@ Run the tests, from the repository root, with: `python -m unittest discover -s t
 This app makes no network calls. It reads the usage file and the price table, and it writes to standard output and standard error. No telemetry. Your usage file stays on your machine.
 
 ## Data and sources
-Every row below was read from the provider's own pricing page on its as-of date (the whole-request rule for the two Gemini Pro rows and the OpenAI long-context rule come from other provider pages, named under "Sources"), as US dollars per million tokens, Standard (not batch or flex) paid-tier text prices. All rows were re-read on 2026-12-01 except the closed `gpt-5.6-sol` row effective 2026-10-31, last read on 2026-11-16. All rows are tier A (verified against the primary source) except the two Gemini Pro rows effective 2026-10-31, which are tier B because their whole-request rule comes from Google's Vertex AI page, and the 2027-01-01 `gemini-2.5-pro` row, which is tier B because its rate is inferred. Every row has a shelf life of 30 days, so the tool warns about a row read on 2026-12-01 from 2027-01-01 until it is re-checked or a later row replaces it. Tier B raises no warning of its own; only tier C does. The pages state when a current price ends or changes, not when it began, so each current row uses the date it was first checked as its effective-from date. Seed prices are refreshed about every four weeks on a best-effort basis; the tool warns when a row that has not been replaced is older than its shelf life.
+Every row below was read from the provider's own pricing page on its as-of date (the whole-request rule for the two Gemini Pro rows and the OpenAI long-context rule come from other provider pages, named under "Sources"), as US dollars per million tokens, Standard (not batch or flex) paid-tier text prices. All rows were re-read on 2026-12-01 except the closed `gpt-5.6-sol` row effective 2026-10-31, last read on 2026-11-16. All rows are tier A (verified against the primary source) except the two Gemini Pro rows effective 2026-10-31, which are tier B because their whole-request rule comes from Google's Vertex AI page, and the 2027-01-01 `gemini-2.5-pro` row, which is tier B because its rate is inferred. Every row has a shelf life of 30 days, so the tool warns about a row read on 2026-12-01 from 2027-01-01 until it is re-checked or a later row replaces it. Tier B raises no warning of its own; only tier C does. Where a page gives no start date, the row uses the date the price was first checked as its effective-from date; where a page states a start date, the row uses it. Seed prices are refreshed about every four weeks on a best-effort basis; the tool warns when a row that has not been replaced is older than its shelf life.
 
 | Provider and model | Effective from | Input / output | Band | As of | Tier | Shelf life |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -143,7 +143,7 @@ Sources:
 Each row in `src/aicost/data/prices.toml` carries its own source URL, as-of date, tier, shelf life, and a note quoting the page wording it follows.
 
 ## Licenses
-Code (`src/aicost/` Python files, `tests/`, and `pyproject.toml`) is under Apache-2.0 (`LICENSE`). The seed price table in `src/aicost/data/` is under CC BY 4.0 (`LICENSE-CONTENT`); to reuse it, credit "purpletortuga4528, ai-cost-toolkit seed prices" and link the license. Test fixtures are invented data and fall under the code license. Cited third-party excerpts and quotations stay under their owners' terms, and the prices themselves are facts published by the providers.
+Code (`src/aicost/` Python files, `tests/`, and `pyproject.toml`) is under Apache-2.0 (`LICENSE`). The seed price table in `src/aicost/data/` is under CC BY 4.0 (`LICENSE-CONTENT`); to reuse it, credit "purpletortuga4528, ai-cost-toolkit seed prices" and link the license. In `web/`, the preset values in `web/presets.js` are data under CC BY 4.0; the functions in that file and the rest of `web/` are under Apache-2.0, except the bundled font, which is under the SIL Open Font License (see `web/NOTICE.txt`). Test fixtures are invented data and fall under the code license. Cited third-party excerpts and quotations stay under their owners' terms, and the prices themselves are facts published by the providers.
 
 ## Notices
 Provider and model names appear only to identify prices. This project is not affiliated with or endorsed by any model provider.

@@ -40,6 +40,10 @@ def rows_not_replaced(
     return tuple(kept)
 
 
+def _days(count: int) -> str:
+    return f"{count} day{'' if count == 1 else 's'}"
+
+
 def stale_warnings(rows: tuple[PriceRow, ...], today: datetime.date) -> list[PriceWarning]:
     """Warn for each row whose age in days is greater than its shelf life.
 
@@ -57,8 +61,8 @@ def stale_warnings(rows: tuple[PriceRow, ...], today: datetime.date) -> list[Pri
                     model=row.model,
                     effective_from=row.effective_from,
                     message=(
-                        f"price checked {row.as_of} is {age} days old; "
-                        f"shelf life is {row.shelf_life_days} days; source: {row.source_url}"
+                        f"price checked {row.as_of} is {_days(age)} old; "
+                        f"shelf life is {_days(row.shelf_life_days)}; source: {row.source_url}"
                     ),
                 )
             )

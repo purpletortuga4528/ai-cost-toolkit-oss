@@ -9,7 +9,7 @@ from aicost.bandcost.usage import UsageRecord
 from aicost.core import PriceRow
 
 UNPRICED = "no price row for this model"
-AMBIGUOUS = "model appears under more than one provider; add a provider column"
+AMBIGUOUS = "model appears under more than one provider; add a provider column (in JSON Lines, a provider key)"
 NOT_YET_EFFECTIVE = "every price row for this model takes effect after the pricing date"
 
 

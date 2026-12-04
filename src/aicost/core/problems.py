@@ -1,7 +1,7 @@
 """The problems found in an input file: the first MAX_LISTED are kept and the rest only counted.
 
 A file with millions of bad lines would otherwise fill the screen, and the memory, with one
-message each. See SPEC.md, "Command line".
+message each.
 """
 
 from __future__ import annotations

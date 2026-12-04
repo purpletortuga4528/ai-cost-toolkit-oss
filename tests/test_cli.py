@@ -91,12 +91,12 @@ class Report(unittest.TestCase):
                 "  band: threshold 200,000 input tokens; a request at exactly the threshold stays in "
                 "the lower band; the upper band prices the whole request",
                 "  rates, $ per 1M tokens: input $1.00 / $3.00, output $2.00 / $6.00 (lower / upper band)",
-                "  requests: 3, of which 1 above the threshold",
+                "  requests: 3, of which 1 in the upper band",
                 "  tokens: 600,000 input, 20,000 output",
                 "  cost with bands:       $1.2800",
                 "  cost at headline rate: $0.6400",
                 "  gap:                   $0.6400",
-                "  share of spend above the threshold: 75.0%",
+                "  share of spend in the upper band: 75.0%",
             ],
         )
 
@@ -105,19 +105,19 @@ class Report(unittest.TestCase):
         self.assertIn("  band: single band, no threshold", lines)
         self.assertIn("  cost with bands:       $0.6500", lines)
         self.assertIn("  gap:                   $0.0000", lines)
-        self.assertIn("  share of spend above the threshold: n/a (single band)", lines)
+        self.assertIn("  share of spend in the upper band: n/a (single band)", lines)
 
     def test_marginal_under_model_at_the_boundary(self):
         lines = block(self.out, "other-provider / model-c")
-        self.assertIn("  requests: 2, of which 2 above the threshold", lines)
+        self.assertIn("  requests: 2, of which 2 in the upper band", lines)
         self.assertIn("  tokens: 250,000 input, 10,000 output", lines)
         self.assertIn("  cost with bands:       $0.7600", lines)
         self.assertIn("  cost at headline rate: $0.5800", lines)
         self.assertIn("  gap:                   $0.1800", lines)
-        self.assertIn("  share of spend above the threshold: 100.0%", lines)
+        self.assertIn("  share of spend in the upper band: 100.0%", lines)
         self.assertIn(
             "  input tokens priced at the upper rate: 50,002; "
-            "cost at upper-band rates (those tokens plus output): $0.3600",
+            "cost at upper-band rates (those tokens plus the output of upper-band requests): $0.3600",
             lines,
         )
 
@@ -214,7 +214,7 @@ class Schedule(unittest.TestCase):
         code, out, _ = run("schedule", CSV, "--prices", PRICES, "--today", "2027-01-01")
         self.assertEqual(code, 0)
         self.assertIn(
-            "  none: no row in the price table takes effect after today for the models it matched.",
+            "  none: no row in the price table takes effect after today for the models it could check.",
             block(out, "SCHEDULED"),
         )
 
@@ -870,7 +870,7 @@ class CoverageOfBranchesNeverRun(unittest.TestCase):
             usage = write(directory, "u.csv", "model,input_tokens,output_tokens\nmodel-a,0,0\n")
             code, out, err = run("report", usage, "--prices", PRICES, "--today", TODAY)
         self.assertEqual((code, err), (0, ""))
-        self.assertIn("  share of spend above the threshold: n/a (no spend)", out)
+        self.assertIn("  share of spend in the upper band: n/a (no spend)", out)
 
     def schedule(self, first_rates, second_rates, band_change=False):
         def row(effective_from, rates, threshold):

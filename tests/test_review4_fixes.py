@@ -71,7 +71,7 @@ class ScheduleNamesWhatItCouldNotCheck(unittest.TestCase):
         prices = "".join(row(provider=p) + row(provider=p, effective="2027-01-01", rate="2") for p in ("a", "b"))
         _, out = schedule(prices, HEADER + "m,1,1\n")
         self.assertIn("  m: 1 request, model appears under more than one provider", out)
-        self.assertIn("counts such a request once per provider", out)
+        self.assertIn("is counted once in each change listed above for that model", out)
 
     def test_a_model_whose_rows_are_all_in_the_future_was_checked(self):
         _, out = schedule(row(effective="2027-01-01"), HEADER + "m,1,1\n")

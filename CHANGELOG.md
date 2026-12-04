@@ -10,7 +10,8 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
   for a decimal keypad, which may not be able to type a point, a space, or an `e`. The
   accelerator count still asks for a number keypad.
 - `aicost schedule` prints how many requests were read and names those it cannot match to one
-  model in the table, as `report` does. When none match, it says nothing was checked.
+  model in the table, as `report` does. When the table holds no row for any request in the
+  export, it says nothing was checked.
 - Calculator page (`web/`, not in a release): a preset's value in the sensitivity strip carries
   that preset's stale or tier C warning; the strip's note no longer calls a preset "current";
   where a cost is below the API price at every utilization, the page says so instead of printing
@@ -18,12 +19,12 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
 - A nonzero percentage that would read `0.0%` is printed with two significant digits.
 - The package metadata names both licenses it ships, `Apache-2.0 AND CC-BY-4.0` (code, and the
   seed prices); it named Apache-2.0 only.
-- A price table with more than 200 dots on one line is refused before it is read, as is one over
+- A price table with more than 200 dots on one line is refused before it is parsed, as is one over
   2,000,000 bytes or with more than 50,000 dots in all: a file of many long dotted keys needed
   about 1,400 times its size in memory.
 - Calculator page (`web/`, not in a release): the number fields are text fields that accept plain
   decimal and exponent numbers, the same as the sensitivity boxes. A comma is refused with a
-  reason. Errors and warnings are announced through one alert region, only when they change. A
+  reason. Panel errors and warnings are announced through one alert region, only when they change. A
   tier C preset carries a warning.
 - A nonzero money amount under $0.0001 is printed with two significant digits (for example
   `$0.000012`, or `$1.0e-33` beyond 20 decimals), as the calculator page does, so only a true
@@ -31,6 +32,12 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
 - The problems in a price table or usage file are listed up to 100, followed by one line such as
   `and 40 more problems not listed`. All of them used to be printed and held in memory. Exit
   codes are unchanged.
+- Wording: `report` counts requests, and gives the share of spend, "in the upper band" rather
+  than "above the threshold" (on an `under` row a request exactly at the threshold is in the
+  upper band and not above it), and its lines for a `marginal` row say that the output of an
+  upper-band request is priced at the upper rate too. Some other messages were reworded, in the
+  command line and on the calculator page (`web/`, not in a release), and counts of one read
+  "1 day" and "1 year".
 
 ### Fixed
 - Calculator page (`web/`, not in a release): the API price you enter was said back rounded (1.405
@@ -65,15 +72,15 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
   left out of every total with exit code 0. Such a file is now refused, as is text after a
   closing quote. The message for it, and for a value over 131,072 characters, says what to look
   for.
-- A JSON line with the same required name twice kept the last value without notice. It is now a
-  problem.
+- A JSON line that gave `model`, `input_tokens`, `output_tokens`, or `provider` twice kept the
+  last value without notice. It is now a problem.
 - A price row with only some of the band keys now reports the problems in the keys it has, and a
   row with other problems is still reported when it duplicates another row.
 - A price file with a very long dotted key made the command stall for seconds to minutes.
 - One test failed when the checkout folder's path was not ASCII.
 - Calculator page (`web/`, not in a release): after Back or reload, the results now match the
-  restored fields (they read as empty); a comma typed in a number field is no longer dropped
-  (`0,5` became 5); a result too large or too small for the page is refused instead of reading
+  restored fields (they used to treat them as empty); a comma typed in a number field is no
+  longer dropped (`0,5` became 5); a result too large or too small for the page is refused instead of reading
   $0.0000 or 0.00 times; the stale warning is no longer rebuilt on every keystroke.
 - A `source_url` that cannot be parsed (for example `https://[::1`) ended every command in a
   traceback. So did a `threshold_tokens`, `provider`, or `model` written as an integer of
@@ -112,14 +119,17 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
   reader whose system asks for more contrast who clicked Dark used to have high contrast saved
   too, and later changes to the system setting were ignored (`display.js` copied from the shared
   template, SHA-256 starting 5ac8d6ea0d9d).
+- Calculator page (`web/`, not in a release): a comment in the `display.js` copy was corrected to
+  say that only the choices the reader picked are stored. Its code is unchanged, and the file's
+  hash no longer matches the one in the entry above.
 
 ## [0.1.2] - 2026-12-01
 ### Changed
 - A price row that a later row for the same provider and model has replaced by the date in use
   no longer raises a stale warning. In `reprice`, the row that prices the `--on` date still
   warns when it is stale.
-- The closed `gpt-5.6-sol` row (effective 2026-10-31) has a 30-day shelf life again instead of
-  3650 days. Its rates and its 2026-11-16 as-of date are unchanged.
+- The closed `gpt-5.6-sol` row (effective 2026-10-31) now has a 30-day shelf life (14 days in
+  0.1.0, 3650 days in 0.1.1). Its rates and its 2026-11-16 as-of date are unchanged.
 
 ## [0.1.1] - 2026-12-01
 ### Changed
@@ -158,3 +168,6 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
 - A hint when every problem in a price table is a row checked after the date in use, for
   example with an early `--today` or a wrong computer date.
 - Command line only. No network calls.
+
+Note, 2026-12-04: in 0.1.0 to 0.1.2 some bad input files still ended in a traceback, and not
+every problem in a file was reported. See Unreleased, Fixed.

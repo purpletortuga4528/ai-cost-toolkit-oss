@@ -209,7 +209,7 @@ class TinyPercentages(unittest.TestCase):
         usage = "model,input_tokens,output_tokens\nm,1001,0\nm,0,10000000000\n"
         code, out, _ = run("report", table(row(extra=band)), usage)
         self.assertEqual(code, 0)
-        self.assertIn("share of spend above the threshold: 0.000010%", out)
+        self.assertIn("share of spend in the upper band: 0.000010%", out)
 
     def test_schedule_and_reprice_changes(self):
         usage = "model,input_tokens,output_tokens\nm,10,0\n"

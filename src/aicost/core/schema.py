@@ -2,7 +2,7 @@
 
 A price table is a list of rows. Each row gives the rates, in US dollars per million
 tokens, for one model from one effective-from date, with the provenance fields that the
-stale-data warning needs. See SPEC.md, "Data format".
+stale-data warning needs.
 """
 
 from __future__ import annotations
@@ -233,7 +233,7 @@ def validate_row(raw: Any, index: int, today: datetime.date, problems: Problems)
     if not isinstance(notes, str):
         problems.append(f"{where}: notes must be a string")
 
-    # Band keys: all four present (two bands) or all four absent (one band).
+    # Band keys: all five present (two bands) or all five absent (one band).
     present = [key for key in _BAND_KEYS if key in raw]
     threshold = raw.get("threshold_tokens")
     boundary = raw.get("boundary")
@@ -308,7 +308,8 @@ def validate_rows(
         row = validate_row(raw, index, today, problems)
         if row is not None:
             rows.append(row)
-        # A row with other problems is still checked, so that fixing them reveals nothing new.
+        # A row with other problems is still checked for duplication when its provider, model, and
+        # effective_from can be read as they stand.
         key = _identity(raw)
         if key is None:
             continue
@@ -326,14 +327,14 @@ def validate_rows(
 
 
 def tier_warnings(rows: tuple[PriceRow, ...]) -> list[PriceWarning]:
-    """Tier C rows rest on a single, self-interested or contested source."""
+    """Tier C rows rest on a single, self-interested, or contested source."""
     return [
         PriceWarning(
             kind="tier_c",
             provider=row.provider,
             model=row.model,
             effective_from=row.effective_from,
-            message="tier C: single, self-interested or contested source; treat with care",
+            message="tier C: single, self-interested, or contested source; treat with care",
         )
         for row in rows
         if row.tier == "C"

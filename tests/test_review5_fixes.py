@@ -142,7 +142,7 @@ class MatchingDoesNotGrowAsRowsTimesRecords(unittest.TestCase):
         later = datetime.date(2027, 1, 1)
         two = (price_row(provider="a"), price_row(provider="b"))
         # Two providers and no scheduled change: nothing is "listed above" to count twice.
-        self.assertNotIn("once per provider", self.schedule_output(two, (usage(),)))
+        self.assertNotIn("once in each change", self.schedule_output(two, (usage(),)))
         same_rule = (price_row(), price_row(effective=later, rate=2))
         self.assertNotIn("band rule itself changes", self.schedule_output(same_rule, (usage(),)))
         banded = PriceRow(

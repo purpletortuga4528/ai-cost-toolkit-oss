@@ -87,10 +87,10 @@ test('2: a second panel with the same field error is announced, and both are nam
   const page = loadPage();
   page.fill(Object.assign({ 'm-tps': 'abc' }, RENTAL));
   const first = announced(page);
-  assert.match(first, /^Metered rental: Throughput per accelerator, tokens per second is not a number\.$/);
+  assert.match(first, /^Metered rental: Throughput per accelerator, tokens per second is not a number this page can hold\.$/);
   page.type('c-tps', 'abc');
   assert.notStrictEqual(announced(page), first);
-  assert.match(announced(page), /Committed rental: Throughput per accelerator, tokens per second is not a number\./);
+  assert.match(announced(page), /Committed rental: Throughput per accelerator, tokens per second is not a number this page can hold\./);
   clean(page);
 });
 
@@ -116,7 +116,7 @@ test('2: the strip and the break-evens are named too', () => {
     'o-pue': '1.2', 'o-u': '0.5', 's-pue': 'abc', 'api-price': '1e-320' });
   page.fill({ 'c-rate': '1', 'c-tps': '100', 'c-u': '0.5' });
   assert.match(announced(page), /Owned hardware: Break-even, powered all year \(p = 1\), could not be calculated/);
-  assert.match(announced(page), /Sensitivity strip: PUE: "abc" is not a number\./);
+  assert.match(announced(page), /Sensitivity strip: PUE: "abc" is not a number this page can hold\./);
   assert.match(announced(page), /Committed rental: Break-even could not be calculated/);
   clean(page);
 });
@@ -124,7 +124,7 @@ test('2: the strip and the break-evens are named too', () => {
 test('2: the API price is one field, so its error is said once and names no panel', () => {
   const page = loadPage();
   page.fill({ 'm-rate': '1', 'm-tps': '100', 'c-rate': '1', 'c-tps': '100', 'c-u': '0.5', 'api-price': 'abc' });
-  assert.strictEqual(announced(page), 'API price is not a number.');
+  assert.strictEqual(announced(page), 'API price is not a number this page can hold.');
   // The other two states of that field are said on the page and are not errors.
   page.type('api-price', '0');
   assert.match(page.text('m-results'), /API price must be greater than 0 to compare\./);

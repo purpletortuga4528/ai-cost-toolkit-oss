@@ -36,7 +36,7 @@ Object.keys(WAYS).forEach((way) => {
     const { page, preset } = aging();
     page.choose('o-tariff-preset', preset.id);
     assert.strictEqual(banner(page), '');
-    assert.match(page.text('o-tariff-source'), /age 1 days/);
+    assert.match(page.text('o-tariff-source'), /age 1 day\./);
     page.setDay(2026, 12, 20);
     WAYS[way](page, preset);
     allDatesMoved(page);

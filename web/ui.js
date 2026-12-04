@@ -6,7 +6,7 @@
 
   var TODAY = todayIso();
   // Wording as in the command line's tier C warning.
-  var TIER_C_WARNING = 'single, self-interested or contested source; treat with care';
+  var TIER_C_WARNING = 'single, self-interested, or contested source; treat with care';
 
   function todayIso() {
     var now = new Date();
@@ -32,8 +32,8 @@
   // ---- number formatting -------------------------------------------------------------------
 
   // From these sizes up a figure is shown in exponent form with three significant digits (such as
-  // 2.78e+21). toFixed and toLocaleString would write out every digit, a long string that reads as
-  // precision the figures do not have.
+  // 2.78e+21). Written out in full, as toLocaleString does, and toFixed below 1e21, it would be a
+  // long string that reads as precision the figures do not have.
   var BIG_AMOUNT = 1e15;  // one quadrillion: dollars, ratios, and utilizations
   var BIG_COUNT = 1e18;   // tokens and kWh, which reach 1e15 for a large fleet
 
@@ -125,7 +125,7 @@
     var value = PLAIN_NUMBER.test(text) ? Number(text) + 0 : NaN;
     if (!isFinite(value)) {
       return {
-        error: text.indexOf(',') === -1 ? 'is not a number'
+        error: text.indexOf(',') === -1 ? 'is not a number this page can hold'
           : 'is not a number; write a decimal point, not a comma, and no thousands separators'
       };
     }
@@ -225,9 +225,10 @@
     return plain(ratio, 2);
   }
 
-  // Why a ratio could not be calculated: the rental cost is huge, the API price is tiny, or both.
+  // Why a ratio cannot be shown: the rental cost is huge, the API price is tiny, or both, or the
+  // cost is so far below the price that the ratio comes out as 0.
   function noRatioReason(cost, api) {
-    var entered = 'API price you entered (' + api + ' per million output tokens)';
+    var entered = 'API price you entered (' + enteredPrice(api) + ' per million output tokens)';
     var rental = 'rental cost per million output tokens (' + dollars(cost) + ')';
     var hugeCost = cost >= BIG_AMOUNT;
     var tinyPrice = api < 1e-6;
@@ -299,6 +300,8 @@
 
   var CUSTOM = 'custom';
 
+  function dayCount(count) { return count + (count === 1 ? ' day' : ' days'); }
+
   function presetById(group, id) {
     for (var i = 0; i < PRESETS[group].length; i += 1) {
       if (PRESETS[group][i].id === id) { return PRESETS[group][i]; }
@@ -313,7 +316,7 @@
     if (status.scenario) {
       parts.push('no stale clock');
     } else {
-      parts.push('shelf life ' + status.shelfLifeDays + ' days, age ' + status.ageDays + ' days');
+      parts.push('shelf life ' + dayCount(status.shelfLifeDays) + ', age ' + dayCount(status.ageDays));
     }
     return parts.join(', ') + '.';
   }
@@ -335,8 +338,8 @@
   var sourceLines = [];
 
   // Wires one preset select to its number field. Choosing a preset fills the field; typing in
-  // the field switches the select back to Custom. The source line under the field names the
-  // selected preset and warns when it is stale.
+  // the field selects the preset with that number, or Custom. The source line under the field
+  // names the selected preset and warns when it is stale.
   function wirePreset(group, selectId, inputId, sourceId, onChange) {
     var select = byId(selectId);
     var input = byId(inputId);
@@ -418,8 +421,8 @@
     var status = presetStatus(preset, TODAY);
     if (status.stale) {
       warnings.push('Stale preset: "' + preset.label + '" was read on ' + preset.as_of +
-        ', ' + status.ageDays + ' days ago, and its shelf life is ' + status.shelfLifeDays +
-        ' days. Check the source before relying on it.');
+        ', ' + dayCount(status.ageDays) + ' ago, and its shelf life is ' +
+        dayCount(status.shelfLifeDays) + '. Check the source before relying on it.');
     }
     if (status.future) {
       warnings.push('Preset "' + preset.label + '" has an as-of date after ' +
@@ -454,7 +457,7 @@
         var status = presetStatus(preset, TODAY);
         var state = status.scenario ? 'Scenario, no stale clock' : (status.stale ? 'STALE' : 'Within shelf life');
         rows.push([group === 'tariff' ? 'Tariff' : 'PUE', preset.label, String(preset.value),
-          preset.tier === 'C' ? 'C (treat with care)' : preset.tier, preset.as_of, status.scenario ? 'none' : status.shelfLifeDays + ' days',
+          preset.tier === 'C' ? 'C (treat with care)' : preset.tier, preset.as_of, status.scenario ? 'none' : dayCount(status.shelfLifeDays),
           state, preset.source_url]);
       });
     });
@@ -516,8 +519,9 @@
       1));
     out.appendChild(el('p', 'Common to both: ' + grouped(lowU.tokensPerYear) + ' output tokens per ' +
       'year at u = ' + inputs.u + ', and capital of ' + dollars(lowU.capitalPerYear) + ' per year over ' +
-      inputs.amortizationYears + ' years. A real deployment sits between the two columns, ' +
-      'because p is at least u.', 'muted'));
+      inputs.amortizationYears + (inputs.amortizationYears === 1 ? ' year' : ' years') +
+      '. The floor for a real deployment sits between the two columns, because p is between u ' +
+      'and 1.', 'muted'));
 
     var api = apiPrice();
     if (api !== null) {
@@ -612,8 +616,8 @@
 
   // ---- rental ------------------------------------------------------------------------------
 
-  var SATURATED_NOTE = 'Throughput is a saturated-batch benchmark figure, so a real request pattern ' +
-    'costs more per token than this.';
+  var SATURATED_NOTE = 'If the throughput is a saturated-batch benchmark figure, a real request ' +
+    'pattern costs more per token than this.';
 
   function renderMetered() {
     var out = byId('m-results');

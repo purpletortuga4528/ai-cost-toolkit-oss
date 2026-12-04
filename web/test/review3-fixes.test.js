@@ -171,7 +171,7 @@ test('5: the page has one alert region, present from the start', () => {
   assert.strictEqual(announced(loadPage()), '');
 });
 
-test('5: every kind of error and warning reaches the alert region', () => {
+test('5: panel errors and warnings reach the alert region', () => {
   assert.match(announced(pageWith({ 'm-rate': 'abc' })), /Hourly rate.* is not a number/);
   assert.match(announced(pageWith({ 's-pue': '1.2, abc' })), /PUE: "abc" is not a number/);
   assert.match(announced(pageWith({ 's-tariff': '0,09' })), /decimal comma/);
@@ -203,7 +203,7 @@ test('6: a tier C preset is shown with a warning', () => {
   preset.tier = 'C';
   page.show(); // draws the preset table again
   page.choose('o-tariff-preset', preset.id);
-  const warning = /single, self-interested or contested source; treat with care/;
+  const warning = /single, self-interested, or contested source; treat with care/;
   assert.match(page.text('o-tariff-source'), warning);
   assert.match(page.text('stale-banner'), warning);
   assert.match(page.text('presets-table'), /C \(treat with care\)/);

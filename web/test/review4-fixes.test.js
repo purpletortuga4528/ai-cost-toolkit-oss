@@ -23,7 +23,7 @@ test('1: a ratio that underflows does not blame a small API price', () => {
   const page = filled({ 'm-rate': '1e-300', 'm-tps': '1000', 'api-price': '1e300' });
   const text = page.text('m-results');
   assert.ok(!/too small to compare/.test(text), text);
-  assert.match(text, /rental cost .* is far below the API price you entered \(1e\+300 [^)]*\): the ratio is too small to show/);
+  assert.match(text, /rental cost .* is far below the API price you entered \(\$1\.00e\+300 [^)]*\): the ratio is too small to show/);
   assert.match(page.text('announce'), /the ratio is too small to show/);
 });
 
@@ -108,7 +108,7 @@ test('4: no warning when the value is within its shelf life or is not in the lis
 
 test('4: a tier C preset value in the strip is warned about', () => {
   const page = stripPage((p) => { presetOf(p, 'tariff', 0.0964).tier = 'C'; });
-  assert.match(page.text('s-results'), /is tier C: single, self-interested or contested source/);
+  assert.match(page.text('s-results'), /is tier C: single, self-interested, or contested source/);
 });
 
 test('4: the strip does not call any preset current', () => {

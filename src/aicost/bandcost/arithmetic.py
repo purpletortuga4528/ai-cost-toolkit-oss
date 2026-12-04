@@ -1,7 +1,7 @@
 """Band arithmetic: what one request costs under a price row.
 
-The count compared with the threshold is the request's input tokens. See SPEC.md, "Band
-arithmetic". These are modeling definitions, not claims about any provider.
+The count compared with the threshold is the request's input tokens. These are modeling
+definitions, not claims about any provider.
 
 Rates are US dollars per million tokens. Cost is tokens times rate divided by 1,000,000 in
 exact Decimal, with no rounding (see core/money.py for the precision that makes this true).

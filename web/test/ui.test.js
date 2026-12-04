@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { loadPage } = require('./support/fakepage.js');
 
-// The hand-computed case used by model.test.js: owned inputs, then rental inputs.
+// Inputs chosen for these tests: owned inputs, then rental inputs.
 const OWNED = { 'o-tps': '1000', 'o-acc': '8', 'o-price': '30000', 'o-tdp': '700', 'o-tariff': '0.0964',
   'o-pue': '1.2', 'o-u': '0.5' };
 const RENTAL = { 'm-rate': '1', 'm-tps': '1000', 'c-rate': '1', 'c-tps': '1000', 'c-u': '0.5' };

@@ -545,7 +545,7 @@ test('the page states the floor and lists every item Brief 04 section 8.4 names 
 
 test('the privacy line says the page stores only the display choices', () => {
   const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-  assert.ok(text.indexOf('Stores only your display choices (theme, contrast, font) in this browser. ' +
+  assert.ok(text.indexOf('stores only your display choices (theme, contrast, font) in this browser. ' +
     'Nothing leaves the page.') !== -1, 'the privacy line is missing');
   assert.ok(!/stores nothing/i.test(text), 'the old "stores nothing" line is still there');
   assert.match(text, /makes no network request/i);

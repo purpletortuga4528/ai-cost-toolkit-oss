@@ -112,7 +112,10 @@ def _boundary_text(row: PriceRow) -> str:
 def _applies_text(row: PriceRow) -> str:
     if row.applies_to == "whole_request":
         return "the upper band prices the whole request"
-    return "the upper band prices only the input tokens beyond the threshold"
+    return (
+        "the upper band prices only the input tokens past the lower band, and the request's output, "
+        "at the upper rates"
+    )
 
 
 def _rates_text(row: PriceRow) -> str:
@@ -225,22 +228,22 @@ def _print_group(group: BandSpend) -> None:
     if row.threshold_tokens is None:
         print(f"  requests: {group.requests:,}")
     else:
-        print(f"  requests: {group.requests:,}, of which {group.requests_upper:,} above the threshold")
+        print(f"  requests: {group.requests:,}, of which {group.requests_upper:,} in the upper band")
     print(f"  tokens: {group.input_tokens:,} input, {group.output_tokens:,} output")
     print(f"  cost with bands:       {_money(group.banded_cost)}")
     print(f"  cost at headline rate: {_money(group.headline_cost)}")
     print(f"  gap:                   {_money(group.gap)}")
     share = group.share_above
     if row.threshold_tokens is None:
-        print("  share of spend above the threshold: n/a (single band)")
+        print("  share of spend in the upper band: n/a (single band)")
     elif share is None:
-        print("  share of spend above the threshold: n/a (no spend)")
+        print("  share of spend in the upper band: n/a (no spend)")
     else:
-        print(f"  share of spend above the threshold: {_percent(share)}")
+        print(f"  share of spend in the upper band: {_percent(share)}")
     if row.applies_to == "marginal":
         print(
             f"  input tokens priced at the upper rate: {group.upper_input_tokens:,}; "
-            f"cost at upper-band rates (those tokens plus output): {_money(group.upper_rate_cost)}"
+            f"cost at upper-band rates (those tokens plus the output of upper-band requests): {_money(group.upper_rate_cost)}"
         )
 
 
@@ -328,7 +331,7 @@ def cmd_schedule(args: argparse.Namespace, rows: tuple[PriceRow, ...], records: 
         if unknown == len(records):
             print("  none checked: no request in this export matches a model in the price table.")
         else:
-            which = "the models it matched" if not_matched.unpriced else "these models"
+            which = "the models it could check" if not_matched.unpriced else "these models"
             print(f"  none: no row in the price table takes effect after today for {which}.")
             print("  This lists only changes recorded in the table; it does not look anything up.")
     previous = _previous_rows(rows)
@@ -364,7 +367,7 @@ def cmd_schedule(args: argparse.Namespace, rows: tuple[PriceRow, ...], records: 
         print(f"  source: {safe_text(row.source_url)} (checked {row.as_of}, tier {row.tier})")
     _print_unpriced(not_matched, "REQUESTS NOT MATCHED TO ONE MODEL IN THE TABLE")
     if scheduled and any(item.reason == AMBIGUOUS for item in not_matched.unpriced):
-        print("  A change listed above for a model under several providers counts such a request once per provider.")
+        print("  A request for a model under several providers is counted once in each change listed above for that model.")
     print()
     print("Use 'reprice --on DATE' to see what your usage would cost on a given date.")
     return 0
@@ -396,7 +399,7 @@ def cmd_reprice(args: argparse.Namespace, rows: tuple[PriceRow, ...], records: t
 
     print(f"REPRICE: {safe_text(args.usage)}")
     print(f"Prices: {safe_text(args.prices_name)}")
-    print(f"Same usage priced in force on {args.today} (now) and on {args.on} (then)")
+    print(f"Same usage priced at the rates in force on {args.today} (now) and on {args.on} (then)")
     _print_warnings(rows, records, args.today, priced_on=args.on)
     print()
     print("COST BY MODEL, with bands")

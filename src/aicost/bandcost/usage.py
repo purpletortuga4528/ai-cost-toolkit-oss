@@ -2,11 +2,11 @@
 
 Required fields: model, input_tokens, output_tokens. Optional: provider. Other columns or
 keys are ignored, because real exports carry extras. A required field or provider given twice,
-as a CSV column or a JSON name, is refused, and so is CSV with an unmatched or misplaced quote.
-Token counts must be non-negative whole numbers, at most MAX_TOKENS. The problems found in a
-file are reported together, with line numbers: the first 100, then how many more there are. A
-file the reader cannot read is a reported problem, never an exception. See SPEC.md, "Usage
-export format".
+as a CSV column or a JSON name, is refused, and so is CSV with an unmatched opening quote, or
+text after a closing quote. Token counts must be non-negative whole numbers, at most
+MAX_TOKENS. The problems found in a file are reported together, with line numbers: the first
+100, then how many more there are. Bad content raises UsageError; a file that cannot be opened
+raises OSError, which the command reports.
 """
 
 from __future__ import annotations

@@ -98,7 +98,7 @@ test('parseValueList reads comma-separated numbers, trims them, and skips empty 
 });
 
 test('parseValueList reports the first piece that is not a number, cut short if it is long', () => {
-  assert.deepStrictEqual(model.parseValueList('1, abc, 3'), { error: '"abc" is not a number' });
+  assert.deepStrictEqual(model.parseValueList('1, abc, 3'), { error: '"abc" is not a number this page can hold' });
   const long = model.parseValueList('x'.repeat(5000));
   assert.ok(long.error.length < 80, long.error);
   assert.ok(model.parseValueList('1, Infinity').error);

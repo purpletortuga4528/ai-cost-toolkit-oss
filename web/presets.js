@@ -1,10 +1,10 @@
 // Presets for the self-host versus API calculator (Part 1.2).
 //
 // Every value carries its source URL, an as-of date (the day it was read), a tier, and a shelf
-// life in days, like Part 1.1's price rows. Tiers (PLAN.md, "Standards every app shares"):
-// A is verified against the primary source, B is a named credible secondary source or a primary
-// source read through a copy, C is a single contested source and is shown with a warning. Tier X
-// (unverifiable) is not shipped.
+// life in days, like Part 1.1's price rows. Tiers: A is verified against the primary source; B is
+// a named, credible secondary source, not confirmed against the primary, or the primary source
+// read through a copy; C is a single, self-interested, or contested source and is shown with a
+// warning. Tier X (unverifiable) is not shipped.
 //
 // kind 'published': a figure published by a source; it goes stale when its as-of date is older
 //   than its shelf life.
@@ -28,8 +28,8 @@ var PRESETS = {
       tier: 'A',
       shelf_life_days: 35,
       note: 'EIA Electric Power Monthly, Table 5.6.A, U.S. Total, Industrial: 9.64 cents per ' +
-        'kWh. EIA marks 2026 values preliminary. Data release 2026-10-23; next release ' +
-        '2026-11-24. Read from the page itself on 2026-11-02 and again on 2026-11-04.'
+        'kWh. EIA marks 2026 values preliminary. Data release 2026-10-23; next release then ' +
+        'scheduled for 2026-11-24. Read from the page itself on 2026-11-02 and again on 2026-11-04.'
     },
     {
       id: 'brief04-industrial-2026-06',
@@ -44,8 +44,8 @@ var PRESETS = {
         'released 2026-08-26 according to the paper). Read on 2026-11-04 in EIA\'s own August ' +
         '2026 issue of the Electric Power Monthly (back issues, a ZIP of data tables), Table ' +
         '5.6.A, U.S. Total, Industrial, June 2026: 9.17. EIA marked those values preliminary, ' +
-        'and a later issue may revise them; later issues were not checked. EIA\'s current page ' +
-        'shows August 2026 only. Use it to reproduce the paper\'s section 8.2 table.'
+        'and a later issue may revise them; later issues were not checked. On 2026-11-04 EIA\'s ' +
+        'current page showed August 2026 only. Use it to reproduce the paper\'s section 8.2 table.'
     }
   ],
 
