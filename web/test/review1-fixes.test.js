@@ -60,6 +60,10 @@ test('A1-8: the page shows the warning and the two values it read', () => {
   const text = page.text('s-results');
   assert.match(text, /Tariff, dollars per kWh: "0,0917" has a comma between digits and no space/);
   assert.match(text, /Tariff, dollars per kWh: cost per million output tokens/, 'the table is still shown');
+  const tariff = page.byId('s-results').all('table').filter((t) => /^Tariff/.test(t.all('caption')[0].textContent));
+  assert.strictEqual(tariff.length, 1);
+  const rows = tariff[0].all('tbody')[0].all('tr');
+  assert.deepStrictEqual(rows.map((row) => row.all('th')[0].textContent), ['$0', '$917']);
   page.type('s-tariff', '0.0917, 0.0964');
   assert.ok(!/decimal comma/.test(page.text('s-results')));
 });
