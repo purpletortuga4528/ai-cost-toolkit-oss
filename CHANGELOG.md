@@ -16,6 +16,8 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
   where a cost is below the API price at every utilization, the page says so instead of printing
   `u < 0.001`.
 - A nonzero percentage that would read `0.0%` is printed with two significant digits.
+- The package metadata names both licenses it ships, `Apache-2.0 AND CC-BY-4.0` (code, and the
+  seed prices); it named Apache-2.0 only.
 - A price table with more than 200 dots on one line is refused before it is read, as is one over
   2,000,000 bytes or with more than 50,000 dots in all: a file of many long dotted keys needed
   about 1,400 times its size in memory.
@@ -31,6 +33,8 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
   codes are unchanged.
 
 ### Fixed
+- Calculator page (`web/`, not in a release): the API price you enter was said back rounded (1.405
+  as $1.41); it is now shown as entered.
 - Calculator page (`web/`, not in a release): a page left open kept the day it was loaded, so a
   preset that turned stale afterwards was not flagged. It now follows the date, within about a
   minute when nothing is typed.

@@ -6,8 +6,9 @@
 //     the formulas in the WCAG 2.2 glossary (relative luminance and contrast ratio). Standard:
 //     text 4.5:1 (SC 1.4.3), borders, focus outlines, and the pressed state 3:1 (SC 1.4.11).
 //     High contrast: text 7:1 (SC 1.4.6, Level AAA), non-text 3:1 (SC 1.4.11 has no enhanced
-//     level). The page's own CSS may not contain a literal color, so a new color cannot be
-//     added without a check.
+//     level). Neither the page's style block nor display.css may hold a color outside the token
+//     blocks, so a new color cannot be added without a check. The check lists what is allowed;
+//     a property it does not know is reported for a person to look at.
 //   - Labels: every input and select has a visible <label for>, and every aria-describedby
 //     points at an element that exists. The display-option buttons are in labeled groups.
 //   - Privacy: the page loads nothing from another origin, and the scripts use no network,
@@ -81,7 +82,7 @@ function blocks(text) {
 }
 function tokensOf(body) {
   const map = {};
-  const re = /--([a-z-]+)\s*:\s*([^;]+);/g;
+  const re = /--([a-z-]+)\s*:\s*([^;]+)(?:;|$)/g;
   let m;
   while ((m = re.exec(body)) !== null) { map[m[1]] = m[2].trim(); }
   return map;
@@ -165,17 +166,107 @@ test('the light and dark palettes really differ, and high contrast differs from 
   assert.ok(luminance(PALETTES['dark high'].bg) < 0.1);
 });
 
+// The color check lists what is allowed, so that anything new fails and a person looks at it.
+// Properties that cannot paint a color:
+const NO_COLOR = new Set(['align-items', 'border-collapse', 'border-radius', 'border-style', 'border-width',
+  'box-sizing', 'clip-path', 'cursor', 'display', 'flex-direction', 'flex-wrap', 'font', 'font-display',
+  'font-family', 'font-size', 'font-variant-numeric', 'font-weight', 'gap', 'grid-template-columns', 'height',
+  'margin', 'margin-top', 'max-width', 'min-width', 'outline-offset', 'outline-width', 'overflow',
+  'overflow-wrap', 'overflow-x', 'padding', 'position', 'src', 'text-align', 'vertical-align', 'white-space',
+  'width']);
+// Properties whose value may hold only var(--token), lengths, and a line style:
+const PAINTS = new Set(['color', 'background', 'border', 'border-color', 'outline']);
+// The only places a token may be given a value in display.css: [inside the dark media block?, selector].
+const TOKEN_BLOCKS = [
+  ':root', ':root[data-contrast="high"]', ':root[data-theme="dark"]',
+  ':root[data-theme="dark"][data-contrast="high"]',
+  '@media (prefers-color-scheme: dark) :root:not([data-theme="light"])',
+  '@media (prefers-color-scheme: dark) :root:not([data-theme="light"])[data-contrast="high"]'
+];
+
+// Every declaration with the selectors and at-rules around it. A piece that is not understood is
+// returned too, so that it is reported.
+function declarations(css) {
+  const found = [];
+  const around = [];
+  let piece = '';
+  for (const char of stripComments(css)) {
+    if (char === '{') {
+      around.push(piece.replace(/\s+/g, ' ').trim());
+      piece = '';
+    } else if (char === ';' || char === '}') {
+      const text = piece.trim();
+      const colon = text.indexOf(':');
+      if (text !== '') {
+        found.push({ where: around.join(' '), property: colon < 0 ? '' : text.slice(0, colon).trim().toLowerCase(),
+          value: colon < 0 ? text : text.slice(colon + 1).trim() });
+      }
+      piece = '';
+      if (char === '}') { around.pop(); }
+    } else {
+      piece += char;
+    }
+  }
+  if (piece.trim() !== '' || around.length) { found.push({ where: 'end', property: '', value: piece.trim() }); }
+  return found;
+}
+
+function colorProblems(css, tokenBlocks) {
+  return declarations(css).filter(({ where, property, value }) => {
+    if (property.startsWith('--')) {
+      return !(tokenBlocks.indexOf(where) !== -1 && TOKENS.indexOf(property.slice(2)) !== -1 &&
+        /^#[0-9a-fA-F]{6}$/.test(value));
+    }
+    if (property === 'color-scheme') { return !/^(light|dark|light dark)$/.test(value); }
+    if (NO_COLOR.has(property)) { return false; }
+    if (!PAINTS.has(property)) { return true; }
+    const left = value.replace(/var\(--[a-z-]+\)/g, ' ').replace(/(^|\s)(\d*\.?\d+(px|rem|em)|0|solid|double)(?=\s|$)/g, ' ');
+    return left.trim() !== '';
+  }).map((d) => d.where + ' { ' + d.property + ': ' + d.value + ' }');
+}
+
 test('the page CSS holds no literal color: every color comes from a token', () => {
+  assert.strictEqual((html.match(/<style\b/gi) || []).length, 1, 'one style block, the one checked');
   assert.ok(inlineStyle.length > 0, 'index.html has an inline style block');
-  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(inlineStyle), 'a hex color in the inline style');
-  assert.ok(!/\b(rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(/i.test(inlineStyle),
-    'a color function in the inline style');
-  const declarations = inlineStyle.match(/(^|[;{\s])(color|background|background-color|border[a-z-]*|outline[a-z-]*)\s*:[^;}]*/g) || [];
-  for (const d of declarations) {
-    const value = d.slice(d.indexOf(':') + 1);
-    const withoutVars = value.replace(/var\(--[a-z-]+\)/g, '').replace(/\b\d*\.?\d+(px|rem|em)\b|\b0\b/g, '');
-    assert.ok(!/\b(black|white|red|green|blue|gray|grey|silver|orange|yellow|purple|navy|teal|maroon)\b/i.test(withoutVars),
-      'a named color in: ' + d.trim());
+  assert.ok(declarations(inlineStyle).length > 50, 'the style block was read');
+  assert.deepStrictEqual(colorProblems(inlineStyle, []), []);
+  assert.ok(declarations(displayCss).length > 100, 'display.css was read');
+  assert.deepStrictEqual(colorProblems(displayCss, TOKEN_BLOCKS), []);
+});
+
+test('the color check reports a literal color wherever a style rule could hold one', () => {
+  const bad = ['.floor { font-weight: 700; color: crimson; }', 'a { color: #ffff00; }', 'a { color: #ffff00 }',
+    'a { COLOR: Red; }', 'p { border: 1px solid tomato; }', 'p { background: url(x.png); }',
+    'p { color: var(--fg, red); }', 'p { color: rgb(0 0 0); }', 'p { color: CanvasText; }',
+    'p { box-shadow: 0 0 2px yellow; }', 'p { accent-color: var(--fg); }', 'p { color: var(--fg) !important; }',
+    'body { --fg: #ffff00; }', ':root { --extra: #ffff00; }', ':root { --fg: yellow; }',
+    ':root:not([data-theme="light"]) { --fg: #ffff00; }', '@media print { :root { --fg: #ffff00; } }',
+    ':root { color-scheme: only light; }', 'a { color: red; & b { margin: 0; } }', '@import "x.css";',
+    'a { color: var(--fg); } b { color: red'];
+  for (const css of bad) { assert.ok(colorProblems(css, TOKEN_BLOCKS).length > 0, css); }
+  assert.ok(colorProblems(':root { --fg: #ffff00; }', []).length > 0, 'no token block in the page style');
+  const good = ':root { --fg: #000000; color-scheme: light dark } p { color: var(--fg); border: 1px solid ' +
+    'var(--border); margin: 0 }';
+  assert.deepStrictEqual(colorProblems(good, TOKEN_BLOCKS), []);
+});
+
+// Colors can also be set outside a style sheet. SVG and image files are not looked for here; the
+// page may load none (checked below).
+function markupColorProblems(markup) {
+  return markup.match(/<[a-z][^>]*\s(style|color|bgcolor|text|link|alink|vlink)\s*=|<font\b|<svg\b/gi) || [];
+}
+const SCRIPT_STYLE = /\.style\b|\[['"]style['"]\]|cssText|insertRule|setAttribute\(\s*['"](style|color|bgcolor)['"]|\.(bgColor|fgColor)\b/;
+
+test('no color is set by an attribute or by a script', () => {
+  assert.deepStrictEqual(markupColorProblems(html), []);
+  for (const bad of ['<p style="color:red">', '<body bgcolor="red">', '<font color=red>', '<svg>']) {
+    assert.ok(markupColorProblems(bad).length > 0, bad);
+  }
+  for (const file of ['ui.js', 'display.js', 'model.js', 'presets.js']) {
+    assert.ok(!SCRIPT_STYLE.test(fs.readFileSync(path.join(WEB, file), 'utf8')), file);
+  }
+  for (const bad of ['a.style.color = x', "a['style']", 'a.cssText = x', "a.setAttribute('style', x)"]) {
+    assert.ok(SCRIPT_STYLE.test(bad), bad);
   }
 });
 

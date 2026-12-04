@@ -123,7 +123,7 @@ def refused(*arguments):
 
 
 class ArgumentErrorsAreEscapedAndCut(unittest.TestCase):
-    HOSTILE = "evil\x1b[2J‮語\r\n.csv"
+    HOSTILE = "evil\x1b[2J\u202e語\r\n.csv"
 
     def cases(self, value):
         return {

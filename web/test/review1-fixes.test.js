@@ -110,8 +110,13 @@ test('A1-7: amounts of 0.0001 and more keep four decimals, and zero stays $0.000
   const page = pageWithInputs();
   page.type('api-price', '0.0001');
   assert.match(page.text('c-results'), /Break-even against \$0\.0001 is not reachable/);
+  // Review 9: the price typed is said back as it is, so the rounding to four decimals is checked
+  // on a worked-out cost (0.003564 an hour at 1,000 tokens per second is $0.00099).
   page.type('api-price', '0.00099');
-  assert.match(page.text('c-results'), /Break-even against \$0\.0010 is not reachable/);
+  assert.match(page.text('c-results'), /Break-even against \$0\.00099 is not reachable/);
+  page.type('m-rate', '0.003564');
+  page.type('m-tps', '1000');
+  assert.match(page.text('m-results'), /Cost per million output tokens\$0\.0010/);
   page.type('api-price', '0');
   assert.deepStrictEqual(page.uncaught.map(String), []);
   page.type('m-rate', '0');

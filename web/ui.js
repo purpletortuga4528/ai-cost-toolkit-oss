@@ -49,6 +49,13 @@
     return digits <= 20 ? '$' + value.toFixed(digits) : '$' + value.toExponential(1);
   }
 
+  // A price the user typed is said back as the number it was read as, never rounded: in the usual
+  // form where that says it exactly, and with every digit otherwise.
+  function enteredPrice(value) {
+    var usual = dollars(value);
+    return Number(usual.slice(1)) === value ? usual : '$' + value;
+  }
+
   function plain(value, digits) {
     return Math.abs(value) >= BIG_AMOUNT ? value.toExponential(2) : value.toFixed(digits);
   }
@@ -537,7 +544,7 @@
           }
           rows.push([pair[0], text]);
         });
-      out.appendChild(table('Break-even utilization against ' + dollars(api) + ' per million output tokens (floor)',
+      out.appendChild(table('Break-even utilization against ' + enteredPrice(api) + ' per million output tokens (floor)',
         ['Assumption', 'Owned hardware matches the API price at'], rows, 99));
     } else {
       apiPriceNote(out);
@@ -634,7 +641,7 @@
         out.appendChild(el('p', reason + ' A metered rental has no break-even utilization.'));
       } else {
         out.appendChild(el('p', 'This is ' + times + ' times the API price you entered (' +
-          dollars(api) + ' per million output tokens). A metered rental has no break-even utilization.'));
+          enteredPrice(api) + ' per million output tokens). A metered rental has no break-even utilization.'));
       }
     } else {
       apiPriceNote(out);
@@ -673,12 +680,12 @@
       if (be !== null) {
         var text;
         if (be.belowAtEveryU) {
-          text = 'There is no break-even utilization against ' + dollars(api) +
+          text = 'There is no break-even utilization against ' + enteredPrice(api) +
             ': at an hourly rate of 0 the committed rental costs less than the API price at every u.';
         } else if (be.reachable) {
-          text = 'Break-even utilization against ' + dollars(api) + ': ' + utilizationText(be.utilization) + '.';
+          text = 'Break-even utilization against ' + enteredPrice(api) + ': ' + utilizationText(be.utilization) + '.';
         } else {
-          text = 'Break-even against ' + dollars(api) + ' is not reachable: it would need ' +
+          text = 'Break-even against ' + enteredPrice(api) + ' is not reachable: it would need ' +
             neededAboveOne(be.utilization) + ', so a fully used committed rental still costs more than the API price.';
         }
         out.appendChild(el('p', text));
