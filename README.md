@@ -1,6 +1,6 @@
 # AI Cost Toolkit
 
-A command-line tool that reads your own API usage export and shows what share of your spend is in each long-context upper price band, which of your models have a scheduled price change, and what the same usage would cost on a future date. Version 0.1.2 is tagged as v0.1.2. The main branch also holds fixes that are in no release yet; they are listed under Unreleased in [CHANGELOG.md](CHANGELOG.md).
+A command-line tool that reads your own API usage export and shows what share of your spend is in each long-context upper price band, which of your models have a scheduled price change, and what the same usage would cost on a future date. Version 0.1.3 is tagged as v0.1.3. The main branch also holds the calculator page, which is in no release; its changes are listed under Unreleased in [CHANGELOG.md](CHANGELOG.md).
 
 The `web/` folder holds a self-host versus API cost calculator planned for a later release. It is work in progress: it is not part of any released version, and it has not been tested with a screen reader.
 
