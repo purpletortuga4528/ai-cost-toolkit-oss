@@ -1,6 +1,7 @@
 # Seed prices for aicost. Content license: CC BY 4.0 (see LICENSE-CONTENT).
 #
-# Every row was read from the provider's own pricing page on its as_of date. All rows except the
+# Every row except the 2027-01-01 gemini-2.5-pro row, which is inferred (see its note), was read
+# from the provider's own pricing page on its as_of date. All rows except the
 # closed gpt-5.6-sol promotional row (as_of 2026-11-16) were re-read on 2026-12-01 (first read
 # 2026-10-31, and 2026-11-01 for the four Claude Opus and Sonnet rows; rows added later were
 # first read when added); the OpenAI pages were read in a browser, one visit each.
@@ -12,8 +13,8 @@
 # - Anthropic: the pricing page states the 100,000-token rule.
 # - OpenAI: the pricing page toggle reads "Short: <=272K input tokens" and "Long: >272K input
 #   tokens"; each model's own page says prompts over 272K are priced at 2x input and 1.5x
-#   output "for the full request" (GPT-5.5 and GPT-5.4 say "full session"). No page defines
-#   "K"; 272K is read here as 272,000. Upper rates are 2x and 1.5x the short rates, computed
+#   output "for the full request" (GPT-5.5 and GPT-5.4 say "full session"). No page read for
+#   this table defines "K"; 272K is read here as 272,000. Upper rates are 2x and 1.5x the short rates, computed
 #   from that wording. When first read, the pricing page labeled some short rows
 #   "(<272K context length)", which disagreed with its "<=272K" toggle; the toggle and the model
 #   pages agree and are followed. (The 2026-11-16 and 2026-12-01 readings did not show those
@@ -254,7 +255,7 @@ source_url = "https://developers.openai.com/api/docs/pricing"
 as_of = 2026-12-01
 tier = "A"
 shelf_life_days = 30
-notes = "Short rates (input $10.00, output $50.00) are the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-6-astra says: 'Prompts with more than 272K input tokens are priced at 2x input and cache rates and 1.5x output for the full request'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page defines K. Cached-input and cache-write prices are not modeled. No start date given; effective_from is the date of the first check."
+notes = "Short rates (input $10.00, output $50.00) are the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-6-astra says: 'Prompts with more than 272K input tokens are priced at 2x input and cache rates and 1.5x output for the full request'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page read for this table defines K. Cached-input and cache-write prices are not modeled. No start date given; effective_from is the date of the first check."
 
 [[price]]
 provider = "openai"
@@ -271,7 +272,7 @@ source_url = "https://developers.openai.com/api/docs/pricing"
 as_of = 2026-12-01
 tier = "A"
 shelf_life_days = 30
-notes = "Short rates (input $2.00, output $10.00) are the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-6.1-sol says: 'API prompts with more than 272K input tokens are priced at 2x input and cache rates and 1.5x output for the full request'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page defines K. Cached-input and cache-write prices are not modeled. No start date given; effective_from is the date of the first check."
+notes = "Short rates (input $2.00, output $10.00) are the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-6.1-sol says: 'API prompts with more than 272K input tokens are priced at 2x input and cache rates and 1.5x output for the full request'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page read for this table defines K. Cached-input and cache-write prices are not modeled. No start date given; effective_from is the date of the first check."
 
 [[price]]
 provider = "openai"
@@ -288,7 +289,7 @@ source_url = "https://developers.openai.com/api/docs/pricing"
 as_of = 2026-12-01
 tier = "A"
 shelf_life_days = 30
-notes = "Short rates (input $1.00, output $5.00) are the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-6.1-terra says: 'Prompts with more than 272K input tokens are priced at 2x input and cache rates and 1.5x output for the full request'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page defines K. Cached-input and cache-write prices are not modeled. No start date given; effective_from is the date of the first check."
+notes = "Short rates (input $1.00, output $5.00) are the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-6.1-terra says: 'Prompts with more than 272K input tokens are priced at 2x input and cache rates and 1.5x output for the full request'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page read for this table defines K. Cached-input and cache-write prices are not modeled. No start date given; effective_from is the date of the first check."
 
 [[price]]
 provider = "openai"
@@ -305,7 +306,7 @@ source_url = "https://developers.openai.com/api/docs/pricing"
 as_of = 2026-12-01
 tier = "A"
 shelf_life_days = 30
-notes = "Short rates (input $0.10, output $0.50) are the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-6-luna says: 'Prompts with more than 272K input tokens are priced at 2x input and cache rates and 1.5x output for the full request'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page defines K. Cached-input and cache-write prices are not modeled. No start date given; effective_from is the date of the first check."
+notes = "Short rates (input $0.10, output $0.50) are the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-6-luna says: 'Prompts with more than 272K input tokens are priced at 2x input and cache rates and 1.5x output for the full request'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page read for this table defines K. Cached-input and cache-write prices are not modeled. No start date given; effective_from is the date of the first check."
 
 [[price]]
 provider = "openai"
@@ -322,7 +323,7 @@ source_url = "https://developers.openai.com/api/docs/pricing"
 as_of = 2026-11-16
 tier = "A"
 shelf_life_days = 30
-notes = "Closed promotional row. Short rates (input $4.00, output $20.00) were the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-5.6-sol said: 'Prompts with >272K input tokens are priced at 2x input and 1.5x output for the full request'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page defines K. Cached-input and cache-write prices are not modeled. The pricing page and the model page (read 2026-11-16) said this model's promotional pricing was available until November 30, 2026 (on 2026-10-31 and 2026-11-04 they said at least through November 21, 2026). On 2026-12-01 they no longer showed this price; see the row effective 2026-12-01. as_of stays 2026-11-16, the last day these rates were read. The row effective 2026-12-01 replaces this one, so from that date this row raises a stale warning only in reprice for a date it prices. No start date given; effective_from is the date of the first check."
+notes = "Closed promotional row. Short rates (input $4.00, output $20.00) were the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-5.6-sol said: 'Prompts with >272K input tokens are priced at 2x input and 1.5x output for the full request'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page read for this table defines K. Cached-input and cache-write prices are not modeled. The pricing page and the model page (read 2026-11-16) said this model's promotional pricing was available until November 30, 2026 (on 2026-10-31 and 2026-11-04 they said at least through November 21, 2026). On 2026-12-01 they no longer showed this price; see the row effective 2026-12-01. as_of stays 2026-11-16, the last day these rates were read. The row effective 2026-12-01 replaces this one, so from that date this row raises a stale warning only in reprice for a date it prices. No start date given; effective_from is the date of the first check."
 
 [[price]]
 provider = "openai"
@@ -339,7 +340,7 @@ source_url = "https://developers.openai.com/api/docs/pricing"
 as_of = 2026-12-01
 tier = "A"
 shelf_life_days = 30
-notes = "Short rates (input $5.00, output $30.00) are the Standard row on the pricing page (read 2026-12-01). Model page https://developers.openai.com/api/docs/models/gpt-5.6-sol says: 'Prompts with >272K input tokens are priced at 2x input and 1.5x output for the full request'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output; the pricing page's long-context view showed the same $10.00 and $45.00. 272K is read as 272,000; no page defines K. Cached-input and cache-write prices are not modeled. Neither page gives the date this price began or mentions the earlier promotion; effective_from is the check date, the day after the stated end of the promotion."
+notes = "Short rates (input $5.00, output $30.00) are the Standard row on the pricing page (read 2026-12-01). Model page https://developers.openai.com/api/docs/models/gpt-5.6-sol says: 'Prompts with >272K input tokens are priced at 2x input and 1.5x output for the full request'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output; the pricing page's long-context view showed the same $10.00 and $45.00. 272K is read as 272,000; no page read for this table defines K. Cached-input and cache-write prices are not modeled. Neither page gives the date this price began or mentions the earlier promotion; effective_from is the check date, the day after the stated end of the promotion."
 
 [[price]]
 provider = "openai"
@@ -356,7 +357,7 @@ source_url = "https://developers.openai.com/api/docs/pricing"
 as_of = 2026-12-01
 tier = "A"
 shelf_life_days = 30
-notes = "Short rates (input $2.00, output $12.00) are the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-5.6-terra says: 'Prompts with >272K input tokens are priced at 2x input and 1.5x output for the full request'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page defines K. Cached-input and cache-write prices are not modeled. No start date given; effective_from is the date of the first check."
+notes = "Short rates (input $2.00, output $12.00) are the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-5.6-terra says: 'Prompts with >272K input tokens are priced at 2x input and 1.5x output for the full request'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page read for this table defines K. Cached-input and cache-write prices are not modeled. No start date given; effective_from is the date of the first check."
 
 [[price]]
 provider = "openai"
@@ -373,7 +374,7 @@ source_url = "https://developers.openai.com/api/docs/pricing"
 as_of = 2026-12-01
 tier = "A"
 shelf_life_days = 30
-notes = "Short rates (input $0.20, output $1.20) are the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-5.6-luna says: 'Prompts with >272K input tokens are priced at 2x input and 1.5x output for the full request'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page defines K. Cached-input and cache-write prices are not modeled. No start date given; effective_from is the date of the first check."
+notes = "Short rates (input $0.20, output $1.20) are the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-5.6-luna says: 'Prompts with >272K input tokens are priced at 2x input and 1.5x output for the full request'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page read for this table defines K. Cached-input and cache-write prices are not modeled. No start date given; effective_from is the date of the first check."
 
 [[price]]
 provider = "openai"
@@ -390,7 +391,7 @@ source_url = "https://developers.openai.com/api/docs/pricing"
 as_of = 2026-12-01
 tier = "A"
 shelf_life_days = 30
-notes = "Short rates (input $5.00, output $30.00) are the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-5.5 says: 'For GPT-5.5, prompts with >272K input tokens are priced at 2x input and 1.5x output for the full session for standard, batch, and flex'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page defines K. Cached-input and cache-write prices are not modeled. When first read, the pricing page labeled this model's short row '(<272K context length)', which disagreed with its toggle ('Short: <=272K input tokens'); the toggle and the model page agree and are followed. No start date given; effective_from is the date of the first check."
+notes = "Short rates (input $5.00, output $30.00) are the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-5.5 says: 'For GPT-5.5, prompts with >272K input tokens are priced at 2x input and 1.5x output for the full session for standard, batch, and flex'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page read for this table defines K. Cached-input and cache-write prices are not modeled. When first read, the pricing page labeled this model's short row '(<272K context length)', which disagreed with its toggle ('Short: <=272K input tokens'); the toggle and the model page agree and are followed. No start date given; effective_from is the date of the first check."
 
 [[price]]
 provider = "openai"
@@ -407,4 +408,4 @@ source_url = "https://developers.openai.com/api/docs/pricing"
 as_of = 2026-12-01
 tier = "A"
 shelf_life_days = 30
-notes = "Short rates (input $2.50, output $15.00) are the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-5.4 says: 'For models with a 1.05M context window (GPT-5.4 and GPT-5.4 Pro), prompts with >272K input tokens are priced at 2x input and 1.5x output for the full session for standard, batch, and flex'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page defines K. Cached-input and cache-write prices are not modeled. When first read, the pricing page labeled this model's short row '(<272K context length)', which disagreed with its toggle ('Short: <=272K input tokens'); the toggle and the model page agree and are followed. No start date given; effective_from is the date of the first check."
+notes = "Short rates (input $2.50, output $15.00) are the Standard row on the pricing page. Model page https://developers.openai.com/api/docs/models/gpt-5.4 says: 'For models with a 1.05M context window (GPT-5.4 and GPT-5.4 Pro), prompts with >272K input tokens are priced at 2x input and 1.5x output for the full session for standard, batch, and flex'. Pricing page toggle: 'Long: >272K input tokens', so a request at exactly 272K stays in the lower band. Upper rates are computed as 2x input and 1.5x output. 272K is read as 272,000; no page read for this table defines K. Cached-input and cache-write prices are not modeled. When first read, the pricing page labeled this model's short row '(<272K context length)', which disagreed with its toggle ('Short: <=272K input tokens'); the toggle and the model page agree and are followed. No start date given; effective_from is the date of the first check."

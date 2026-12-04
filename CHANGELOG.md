@@ -35,9 +35,10 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
 - Wording: `report` counts requests, and gives the share of spend, "in the upper band" rather
   than "above the threshold" (on an `under` row a request exactly at the threshold is in the
   upper band and not above it), and its lines for a `marginal` row say that the output of an
-  upper-band request is priced at the upper rate too. Some other messages were reworded, in the
-  command line and on the calculator page (`web/`, not in a release), and counts of one read
-  "1 day" and "1 year".
+  upper-band request is priced at the upper rate too. The command-line help and the package
+  description speak of the upper band too. Some other messages were reworded, in the command
+  line and on the calculator page (`web/`, not in a release), and counts of one read "1 day"
+  and "1 year".
 
 ### Fixed
 - Calculator page (`web/`, not in a release): the API price you enter was said back rounded (1.405
@@ -68,10 +69,11 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
 - Calculator page (`web/`, not in a release): a ratio too small to show no longer blames a small
   API price; a failed owned break-even and a cut sensitivity list are announced; a typed `-0` is
   no longer shown as `-0`.
-- An unmatched quote in a CSV file silently took the following rows into one value, so they were
-  left out of every total with exit code 0. Such a file is now refused, as is text after a
-  closing quote. The message for it, and for a value over 131,072 characters, says what to look
-  for.
+- An unmatched quote that opened a CSV value silently took the following rows into that value,
+  so they were left out of every total with exit code 0. Such a file is now refused, as is text
+  after a closing quote. A quote inside a value that does not open with one is still read as
+  text. The message for a refused file, and for a value over 131,072 characters, says what to
+  look for.
 - A JSON line that gave `model`, `input_tokens`, `output_tokens`, or `provider` twice kept the
   last value without notice. It is now a problem.
 - A price row with only some of the band keys now reports the problems in the keys it has, and a
@@ -169,5 +171,8 @@ These changes are on the main branch only. Version 0.1.2 does not have them.
   example with an early `--today` or a wrong computer date.
 - Command line only. No network calls.
 
-Note, 2026-12-04: in 0.1.0 to 0.1.2 some bad input files still ended in a traceback, and not
+Note, 2026-12-04: in 0.1.0 to 0.1.2 some bad input files gave wrong totals with no error. An
+unmatched quote that opens a CSV value, even in a column the tool ignores, can leave requests
+out of every total, and a JSON line that gives `model`, `input_tokens`, `output_tokens`, or
+`provider` twice uses the last value. Some other bad files still ended in a traceback, and not
 every problem in a file was reported. See Unreleased, Fixed.

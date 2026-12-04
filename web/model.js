@@ -139,9 +139,9 @@ function ownedCostRange(inputs) {
 // utilization. A committed offer is billed for the whole term whether used or not, so its cost
 // per token scales with 1 / u like owned capital. They are separate functions on purpose: the
 // paper says the two must never share a table, and that dividing an hourly rate by a duty cycle
-// "treats an hourly rental as a year-long commitment". Throughput is the saturated-batch
-// benchmark figure, so rental results inherit the arrival-rate problem named in sections 8.3
-// and 9.2.
+// "treats an hourly rental as a year-long commitment". If the throughput is a saturated-batch
+// benchmark figure, rental results inherit the arrival-rate problem named in sections 8.3 and
+// 9.2.
 
 function validateRentalInputs(inputs) {
   if (inputs === null || typeof inputs !== 'object') {

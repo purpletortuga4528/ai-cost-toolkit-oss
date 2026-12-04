@@ -214,8 +214,8 @@ test('Brief 04 s8.2: p = 1 is never below p = u, printed and calculated, and equ
     for (const u of [0.05, 0.24, 1]) {
       const printed = row.printed[u];
       assert.ok(printed[1] >= printed[0], row.name + ' u=' + u);
-      // The same inputs through the model. The paper prints no TDP, so 300 W stands in: any
-      // draw above 0 makes p = 1 cost strictly more than p = u when u is below 1.
+      // The same inputs through the model. The section 8.2 table prints no TDP, so 300 W stands
+      // in: any draw above 0 makes p = 1 cost strictly more than p = u when u is below 1.
       const at = (p) => model.ownedCost({
         throughputPerAccelerator: row.tps, accelerators: 1, unitPrice: row.price,
         amortizationYears: 5, tdpWatts: 300, tariff: 0.0917, pue: 1.2, u, p
@@ -425,7 +425,8 @@ test('break-even inputs are validated', () => {
   assert.throws(() => model.committedBreakEven(Object.assign({}, ok, { hourlyRate: -1 })), RangeError);
 });
 
-// Owned-hardware break-even. Not published in Brief 04, so checked by hand and by round trip.
+// Owned-hardware break-even. Brief 04 prints no per-accelerator owned break-even (section 12.1
+// gives only a range against frontier prices), so these are checked by hand and by round trip.
 // Let C be the capital cost and E the energy cost, in dollars per million tokens, at u = 1 and
 // p = 1. Then:
 //   always powered (p = 1):                cost(u) = (C + E) / u, so u* = (C + E) / api

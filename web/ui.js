@@ -37,9 +37,9 @@
   var BIG_AMOUNT = 1e15;  // one quadrillion: dollars, ratios, and utilizations
   var BIG_COUNT = 1e18;   // tokens and kWh, which reach 1e15 for a large fleet
 
-  // Two decimals from $1, four below it. A nonzero amount under $0.0001 would print as $0.0000, so
-  // it gets two significant digits instead (0.000010), or exponent form when that needs more than
-  // 20 decimals.
+  // Two decimals from $1, four below it. Four decimals would round a nonzero amount under $0.0001
+  // to one figure or to zero, so it gets two significant digits instead (0.000010), or exponent
+  // form when that needs more than 20 decimals.
   function dollars(value) {
     var size = Math.abs(value);
     if (size >= BIG_AMOUNT) { return '$' + value.toExponential(2); }
@@ -60,8 +60,8 @@
     return Math.abs(value) >= BIG_AMOUNT ? value.toExponential(2) : value.toFixed(digits);
   }
 
-  // 'u = 0.123', or 'u < 0.001' for a smaller utilization, which three decimals would print as 0.000
-  // (and u = 0 is not a valid input).
+  // 'u = 0.123', or 'u < 0.001' for a smaller utilization, which three decimals would round to one
+  // figure or to zero (and u = 0 is not a valid input).
   function utilizationText(value) {
     return value < 0.001 ? 'u < 0.001' : 'u = ' + plain(value, 3);
   }
@@ -139,7 +139,7 @@
   }
 
   // Reads a map of { modelName: fieldId }. Returns { values } when every field is a number, or
-  // { problems } listing each empty or bad field.
+  // { missing, errors } listing the empty fields and the bad ones.
   function collect(fields) {
     var values = {};
     var missing = [];
@@ -215,8 +215,8 @@
   }
 
   // The metered cost as a multiple of the API price, as text, or null when the multiple is beyond
-  // what a number can hold. Below 0.01 two decimals would print 0.00, so it keeps two significant
-  // digits.
+  // what a number can hold. Below 0.01 two decimals would round it to one figure or to zero, so it
+  // keeps two significant digits.
   function ratioText(cost, api) {
     var ratio = cost / api;
     if (!isFinite(ratio)) { return null; }
@@ -339,7 +339,8 @@
 
   // Wires one preset select to its number field. Choosing a preset fills the field; typing in
   // the field selects the preset with that number, or Custom. The source line under the field
-  // names the selected preset and warns when it is stale.
+  // describes the selected preset and its source, and warns when it is tier C. Stale warnings go
+  // in the banner.
   function wirePreset(group, selectId, inputId, sourceId, onChange) {
     var select = byId(selectId);
     var input = byId(inputId);

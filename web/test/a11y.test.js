@@ -3,7 +3,7 @@
 //
 // Finding 8: display.js loads in the head, so a saved theme or high contrast is on <html>
 // before the first paint (measured: with the script at the end of the body, the default look
-// painted first in about a third of runs when the CPU was slowed six times).
+// painted first in 5 of 12 runs when the CPU was slowed six times).
 // Finding 9: no empty column headings, no live regions that re-render on every keystroke, and a
 // message when JavaScript is off.
 //

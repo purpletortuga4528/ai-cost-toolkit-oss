@@ -29,7 +29,8 @@ GitHub no-reply address.
 
 ## Licensing of contributions
 By opening a pull request you agree that your contribution may be distributed under the
-repository's licenses: Apache-2.0 for code and CC BY 4.0 for the seed data. For code,
-section 5 of the Apache License (in `LICENSE`) says a contribution you intentionally submit
-for inclusion is under that license unless you state otherwise. For the seed data, this
-statement is the project's own agreement; it does not rely on a clause in CC BY 4.0.
+repository's licenses: Apache-2.0 for code and CC BY 4.0 for the seed data (the price table
+and the preset values in `web/presets.js`). For code, section 5 of the Apache License (in
+`LICENSE`) says a contribution you intentionally submit for inclusion is under that license
+unless you state otherwise. For the seed data, this statement is the project's own agreement;
+it does not rely on a clause in CC BY 4.0.

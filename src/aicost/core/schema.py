@@ -163,8 +163,8 @@ def _text(value: Any, name: str, problems: Problems, where: str) -> str | None:
 def _name(value: Any, name: str, problems: Problems, where: str) -> str | None:
     """A provider or model: non-empty, with no leading or trailing whitespace.
 
-    A usage record's provider and model are stripped when read, so a table value that still has
-    spaces around it would never match and every request for it would be reported unpriced.
+    A usage record's provider and model are stripped when read, so a table model that still has
+    spaces around it, or such a provider for a request that names one, would never match.
     """
     text = _text(value, name, problems, where)
     if text is not None and text != text.strip():

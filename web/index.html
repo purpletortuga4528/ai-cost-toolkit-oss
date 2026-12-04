@@ -126,6 +126,7 @@
     </ul>
     <p>It also does not price capability equivalence: whether the self-hosted model does the same job as the API model you compare it with. Brief 04 does not price this and says it does not believe it can be priced from public information.</p>
     <p>Throughput is a figure you supply. If it is a saturated-batch benchmark figure, a real request pattern costs more per token than the results here, so they are floors in that sense too.</p>
+    <p>One term can err the other way: energy is computed from rated power (TDP). If your measured draw is lower, the energy part is overstated, and the result is then not certain to be a lower bound.</p>
   </section>
 
   <section aria-labelledby="api-title">
@@ -264,7 +265,7 @@
     <ul class="plain">
       <li>It is not a recommendation to self-host or to use an API. Brief 04 says no version of this analysis can say which to choose.</li>
       <li>It is not a forecast. A floor is a lower bound on the cost, not the cost you will pay.</li>
-      <li>It would be shown wrong by measured results: a measured power draw below the TDP, a measured throughput for your request pattern, or total costs below the figure shown.</li>
+      <li>It would be shown wrong by measured results: a measured power draw below the TDP, a measured throughput for your request pattern higher than the one you entered, or total costs below the figure shown.</li>
     </ul>
   </section>
 </main>

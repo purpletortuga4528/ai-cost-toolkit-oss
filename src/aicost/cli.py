@@ -7,7 +7,7 @@ the input files go to standard error and exit code 1: the first 100, then how ma
 are. A command-line mistake is exit code 2, and output that cannot be written (a pipe closed by
 its reader, a full disk) is exit code 3. Money is rounded for display only (four decimals, or two significant digits for a nonzero
 amount under $0.0001); percentages show one decimal, or two significant digits for a nonzero one
-that would read 0.0. The arithmetic is exact.
+that would read 0.0. Money arithmetic is exact.
 """
 
 from __future__ import annotations
@@ -367,7 +367,10 @@ def cmd_schedule(args: argparse.Namespace, rows: tuple[PriceRow, ...], records: 
         print(f"  source: {safe_text(row.source_url)} (checked {row.as_of}, tier {row.tier})")
     _print_unpriced(not_matched, "REQUESTS NOT MATCHED TO ONE MODEL IN THE TABLE")
     if scheduled and any(item.reason == AMBIGUOUS for item in not_matched.unpriced):
-        print("  A request for a model under several providers is counted once in each change listed above for that model.")
+        print(
+            "  A request that names no provider, for a model under several providers, is counted once "
+            "in each change listed above for that model."
+        )
     print()
     print("Use 'reprice --on DATE' to see what your usage would cost on a given date.")
     return 0
@@ -453,9 +456,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = _Parser(
         prog="aicost",
         description=(
-            "Check what share of your AI API spend sits above each provider's long-context "
-            "price threshold, which of your models have a scheduled price change, and what "
-            "your usage would cost on a future date."
+            "Check what share of your AI API spend is in a long-context upper price band, "
+            "which of your models have a scheduled price change, and what your usage would "
+            "cost on a future date."
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -482,7 +485,7 @@ def build_parser() -> argparse.ArgumentParser:
             help="treat this as today's date (default: the system date)",
         )
 
-    report = commands.add_parser("report", help="spend by band, share above each threshold, gap to headline cost")
+    report = commands.add_parser("report", help="spend by band, share in each upper band, gap to headline cost")
     common(report)
     report.set_defaults(func=cmd_report)
 
@@ -556,7 +559,8 @@ def _run(argv: list[str] | None) -> int:
 
 
 def _future_hint(error: PriceTableError, today: datetime.date) -> list[str]:
-    """Explain the one cause a user can fix at once: every row was checked after the date in use."""
+    """Explain the one cause a user can fix at once: every problem is a price checked after the date
+    in use."""
     if not error.problems or not error.only_future_dates:
         return []
     return [
